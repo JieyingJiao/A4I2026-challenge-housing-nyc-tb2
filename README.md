@@ -4,6 +4,15 @@
 
 ---
 
+## Live Demo & UI Integration Guide
+
+- **Live Frontend (Cloud Run):** https://housing-navigator-web-599417930963.us-central1.run.app
+- **Backend API (Cloud Run):** *(Pending Agent lane deployment — wire via `AGENT_URL`)*
+- **UI Feature Tour & Local Setup:** [`web/README.md`](web/README.md) — walkthrough of the 3-pane intake UI, 4 live theme templates, inline tool cards, PDF brief export, and how to connect `adk web` or `server.py`
+- **Frontend / Backend Contract:** [`docs/tool-contract.md`](docs/tool-contract.md) & [`docs/backend-requests.md`](docs/backend-requests.md) — exact tool names (`find_hazards`, `match_statutes`, `match_fund`, `equity_audit`, `hotspots`, `draft_memo`) and `state["case"]` keys
+
+---
+
 ## Why this one matters
 
 More than half of low-income renters in America spend over half their paycheck on rent, leaving families one missed shift, medical bill, or broken car transmission away from a court eviction filing. Across major cities, residential tenants hauled into housing court for nonpayment frequently live in buildings the city *already knows* have no heat, raw sewage backups, toxic mold, or unsafe electrical wiring.
