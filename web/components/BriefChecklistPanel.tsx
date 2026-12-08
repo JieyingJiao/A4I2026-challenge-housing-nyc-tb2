@@ -64,7 +64,9 @@ export function BriefChecklistPanel({
       label: "Evidentiary Gaps Disclosed",
       done: brief.gapsConfirmed || Boolean(brief.hazards?.evidentiary_boundary),
       detail:
-        brief.gapsConfirmed || brief.hazards?.evidentiary_boundary
+        (caseState.evidence_files?.length || 0) > 0
+          ? `${caseState.evidence_files?.length} unit exhibit(s) attached + 100-block caveat noted`
+          : brief.gapsConfirmed || brief.hazards?.evidentiary_boundary
           ? "100-block 311 vs. unit-level proof noted"
           : "What public records cannot prove alone",
       prompt: "What can public 311 and modeled eviction records NOT prove for Monday's hearing?",

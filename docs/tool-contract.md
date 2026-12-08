@@ -28,6 +28,7 @@
 | `arrears_amount` | `number` | `3900` | Used for fund cap fit |
 | `hazards` | `string[]` | `["No heat", "Ceiling leak near breaker box", "Mold"]` | Editable tags in Case File |
 | `open_habitability_corroborated` | `boolean` | `true` | Unlocks `requires_open_habitability_case = TRUE` funds |
+| `evidence_files` | `EvidenceExhibit[]` | `[{ id: "EX-01", fileName: "unit_thermometer_53F.jpg", category: "photo", ... }]` | Uploaded & PII-scrubbed unit exhibits (Excel, PDF, photos) |
 
 ---
 

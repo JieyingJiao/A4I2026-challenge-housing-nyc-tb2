@@ -11,15 +11,31 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { CaseState } from "@/lib/types";
+import { CaseState, DocketRowOption, EvidenceExhibit } from "@/lib/types";
 import { computeAmiFromIncome } from "@/lib/demo-data";
+import { CaseIntakeUploader } from "./CaseIntakeUploader";
 
 export function CaseFilePanel({
   caseState,
+  docketRows,
+  activeDocketId,
   onUpdateCase,
+  onUploadExtracted,
+  onSelectDocketRow,
+  onRemoveExhibit,
 }: {
   caseState: CaseState;
+  docketRows: DocketRowOption[];
+  activeDocketId: string | null;
   onUpdateCase: (next: CaseState, changedFieldLabel: string) => void;
+  onUploadExtracted: (
+    patch: Partial<CaseState>,
+    newExhibits: EvidenceExhibit[],
+    docketRows: DocketRowOption[],
+    sourceLabel: string
+  ) => void;
+  onSelectDocketRow: (row: DocketRowOption) => void;
+  onRemoveExhibit: (id: string) => void;
 }) {
   const [newHazard, setNewHazard] = useState("");
 
@@ -86,6 +102,15 @@ export function CaseFilePanel({
       </div>
 
       <div className="flex-1 space-y-3.5 overflow-y-auto p-4 text-sm">
+        <CaseIntakeUploader
+          exhibits={caseState.evidence_files || []}
+          docketRows={docketRows}
+          activeDocketId={activeDocketId}
+          onUploadExtracted={onUploadExtracted}
+          onSelectDocketRow={onSelectDocketRow}
+          onRemoveExhibit={onRemoveExhibit}
+        />
+
         {/* Tenant Alias */}
         <div>
           <label

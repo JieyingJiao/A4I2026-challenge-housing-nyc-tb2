@@ -3,25 +3,34 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   Bot,
+  Camera,
+  FileSpreadsheet,
+  FileText,
+  Loader2,
+  Paperclip,
   Send,
   Sparkles,
   Terminal,
   User,
   Wrench,
 } from "lucide-react";
+import { toast } from "sonner";
 import {
   BriefChecklistState,
   CaseState,
   ChatMessage,
   ConnectionMode,
+  DocketRowOption,
   DraftMemoResult,
   EquityAuditResult,
+  EvidenceExhibit,
   FindHazardsResult,
   HotspotsResult,
   MatchFundResult,
   MatchStatutesResult,
   ToolCallItem,
 } from "@/lib/types";
+import { uploadCaseFilesToApi } from "@/lib/upload-client";
 import {
   buildDemoEquityAudit,
   buildDemoFunds,
@@ -58,6 +67,7 @@ export function ConversationWorkspace({
   adkAppName,
   caseState,
   onSyncCaseFromAgent,
+  onUploadExtracted,
   onToolComplete,
   editedMarkdown,
   onChangeMarkdown,
@@ -69,6 +79,12 @@ export function ConversationWorkspace({
   adkAppName: string;
   caseState: CaseState;
   onSyncCaseFromAgent: (next: CaseState) => void;
+  onUploadExtracted: (
+    patch: Partial<CaseState>,
+    newExhibits: EvidenceExhibit[],
+    docketRows: DocketRowOption[],
+    sourceLabel: string
+  ) => void;
   onToolComplete: (name: keyof BriefChecklistState, payload: unknown) => void;
   editedMarkdown: string;
   onChangeMarkdown: (val: string) => void;
@@ -86,8 +102,10 @@ export function ConversationWorkspace({
   ]);
   const [input, setInput] = useState("");
   const [isRunning, setIsRunning] = useState(false);
+  const [isUploadingInChat, setIsUploadingInChat] = useState(false);
   const [sessionId] = useState(() => `session-${Date.now()}`);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const chatFileInputRef = useRef<HTMLInputElement>(null);
 
   const suggestionChips = [
     `Tenant has a Monday nonpayment hearing and a cold, moldy apartment at ${caseState.address}`,
@@ -410,6 +428,65 @@ export function ConversationWorkspace({
     );
   };
 
+  const handleChatFileAttach = async (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0 || isRunning || isUploadingInChat) return;
+    const files = Array.from(fileList);
+    setIsUploadingInChat(true);
+    try {
+      const res = await uploadCaseFilesToApi(files, caseState.evidence_files?.length || 0);
+      onUploadExtracted(
+        res.casePatch,
+        res.exhibits,
+        res.docketRows,
+        `${files.length} file(s) attached in chat`
+      );
+
+      const mergedAddress = res.casePatch.address || caseState.address;
+      const mergedHazards = res.casePatch.hazards || caseState.hazards;
+      const prompt = `Uploaded ${files
+        .map((f) => f.name)
+        .join(", ")}. Corroborate open 311 hazards at ${mergedAddress} for [${mergedHazards.join(
+        ", "
+      )}] and re-check emergency stabilization funds.`;
+
+      const userMsg: ChatMessage = {
+        id: `u-${Date.now()}`,
+        role: "user",
+        content: prompt,
+        attachments: res.exhibits,
+        timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      };
+
+      const assistantId = `a-${Date.now() + 1}`;
+      const assistantMsg: ChatMessage = {
+        id: assistantId,
+        role: "assistant",
+        content: "",
+        timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        toolCalls: [],
+        isStreaming: true,
+      };
+
+      setMessages((prev) => [...prev, userMsg, assistantMsg]);
+      setIsRunning(true);
+      try {
+        if (mode === "adk-web") {
+          await runAdkWebSse(prompt, assistantId);
+        } else {
+          await runDemoWorkflow(prompt, assistantId);
+        }
+      } catch {
+        await runDemoWorkflow(prompt, assistantId);
+      } finally {
+        setIsRunning(false);
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not attach files");
+    } finally {
+      setIsUploadingInChat(false);
+    }
+  };
+
   const handleSend = async (rawPrompt?: string) => {
     const text = (rawPrompt ?? input).trim();
     if (!text || isRunning) return;
@@ -540,7 +617,28 @@ export function ConversationWorkspace({
                   }`}
                 >
                   {msg.role === "user" ? (
-                    <p className="leading-relaxed">{msg.content}</p>
+                    <div className="space-y-2">
+                      <p className="leading-relaxed">{msg.content}</p>
+                      {msg.attachments && msg.attachments.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5 pt-1">
+                          {msg.attachments.map((att) => (
+                            <span
+                              key={att.id}
+                              className="inline-flex items-center gap-1.5 rounded-lg bg-white/15 px-2 py-1 text-[11px] font-semibold text-white"
+                            >
+                              {att.category === "photo" ? (
+                                <Camera className="h-3 w-3" />
+                              ) : att.category === "spreadsheet" ? (
+                                <FileSpreadsheet className="h-3 w-3" />
+                              ) : (
+                                <FileText className="h-3 w-3" />
+                              )}
+                              {att.id}: {att.fileName}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
                   ) : (
                     <>
                       {/* Inline Generative UI Tool Cards */}
@@ -576,6 +674,31 @@ export function ConversationWorkspace({
             className="border-t border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-3"
           >
             <div className="flex items-center gap-2">
+              <input
+                ref={chatFileInputRef}
+                type="file"
+                multiple
+                accept=".xlsx,.xls,.csv,.pdf,image/*,.json,.txt,.md"
+                className="hidden"
+                onChange={(e) => {
+                  void handleChatFileAttach(e.target.files);
+                  e.target.value = "";
+                }}
+              />
+              <button
+                type="button"
+                disabled={isRunning || isUploadingInChat}
+                onClick={() => chatFileInputRef.current?.click()}
+                title="Attach Excel sheet, PDF court notice, or unit evidence photos"
+                aria-label="Attach case files or evidence photos"
+                className="inline-flex items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-2.5 text-[var(--text-secondary)] transition hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)] focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)] disabled:opacity-45"
+              >
+                {isUploadingInChat ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Paperclip className="h-4 w-4" />
+                )}
+              </button>
               <label htmlFor="navigator-chat-input" className="sr-only">
                 Message Tenant Stabilization Navigator
               </label>

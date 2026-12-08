@@ -30,16 +30,18 @@ Open [http://localhost:3000](http://localhost:3000). Without a live backend runn
   3. **Warm Neighborhood Clinic** — Humanist warm parchment, terracotta & forest green for low eye strain.
   4. **NYC Municipal Grid** — Architectural monochrome with cobalt legal accents.
 
-### Left Pane — Live Case File (`components/CaseFilePanel.tsx`)
+### Left Pane — Live Case File & Smart Uploader (`components/CaseFilePanel.tsx` & `components/CaseIntakeUploader.tsx`)
 Synced bidirectionally to `state["case"]` (`useCoAgent` in AG-UI mode; `state_delta` & session state in `adk web` mode):
+- **Zero-Typing Smart Upload (`/api/intake-upload`):** Drag-and-drop **Excel/CSV** sheets (morning court dockets or itemized rent ledgers), **PDF** court notices/leases, **unit evidence photos** (cold-radiator thermometers, leaks, mold), or JSON/TXT notes. Automatically extracts case fields, coarsens exact street/unit numbers to the **100-block**, anonymizes names, strips photo EXIF metadata, and stores exhibits in the **Evidence Vault**.
+- **Excel Docket Queue & Template:** Download a ready-to-fill 2-sheet `.xlsx` template (`Tenant_Intake_Template.xlsx`), or load a multi-household morning court docket spreadsheet and switch between households in 1 click.
 - **Intake Alias (No PII)**, **100-Block Corridor Address**, **11-char Census Tract GEOID** (preserved as a string so leading zeros never drop), and **Hearing Date**.
 - **Financial & AMI Eligibility:** Household Size, Annual Income ($), Monthly Rent ($), Arrears Claimed ($), calculated Rent-to-Income Burden % (flags `>= 50%` severe burden), and live **AMI%** badge.
-- **Live Reactivity:** Editing income or household size immediately recalculates `AMI%`, triggers a toast (`Case updated, re-checking fund eligibility…`), and re-evaluates emergency relief fund eligibility.
+- **Live Reactivity:** Uploading files or editing income/household size immediately recalculates `AMI%`, triggers a toast (`Case updated, re-checking fund eligibility…`), and re-evaluates emergency relief fund eligibility.
 - **Reported Habitability Hazards:** Add/remove hazard tags and toggle the **311 Corroborated** status flag.
 
 ### Center Pane — Working Intake Conversation (`components/ConversationWorkspace.tsx` & `components/ToolCards.tsx`)
 Not a static dashboard or raw chat log—every ADK tool call streams inline as a skeleton loader that resolves into a structured card:
-- **3 Quick Intake Prompt Chips** at the top of the conversation for one-click end-to-end triage.
+- **3 Quick Intake Prompt Chips** & **Chat File Attach (`Paperclip`):** Attach Excel, PDF, or unit photos directly in the conversation bar to auto-fill the Case File and trigger corroboration + fund checks in one turn.
 - **`find_hazards` Card:** Shows corroborated open residential 311 complaints (complaint ID, amber `Open` status badge, complaint type, 2-line narrative, distance in meters, and `AI.EMBED + VECTOR_SEARCH` similarity %), a prominent collapsible **Filtered Out Near-Miss Decoys** drawer (`DECOY-*` Commercial / Closed-Abated / No-Violation traps), and an amber evidentiary boundary callout.
 - **`match_statutes` Card:** Displays matched municipal habitability, heating minimum, rent-stay, and anti-retaliation citations (`code_citation`, plain-language summary, covered hazards).
 - **`match_fund` Card:** Compares emergency stabilization programs with green `Eligible` / gray `Not eligible` badges, one-line eligibility reasoning, AMI cap vs. household AMI%, open-habitability requirement flag, deadline, portal link, and a **Recharts** horizontal bar chart of remaining funding pool ($k).
@@ -50,7 +52,7 @@ Not a static dashboard or raw chat log—every ADK tool call streams inline as a
 ### Right Pane — Stabilization Brief Checklist & PDF Export (`components/BriefChecklistPanel.tsx` & `components/BriefPdfButton.tsx`)
 - **Deliverable Progress (`0/6`):** Automatically checks off **Corroborated 100-Block Hazards**, **Matching Habitability Statute**, **Emergency Stabilization Fund Fit**, **Corridor Equity Audit**, **Evidentiary Gaps Disclosed**, and **Legal-Aid Intake Memo → PDF** (with quick **Run** buttons for any pending step).
 - **Always-Visible Amber Callout:** *"What the Public Record Can't Prove"* — keeps the 100-block vs. unit-level evidentiary boundary visible at all times.
-- **Download Brief (PDF):** Powered by `@react-pdf/renderer`, unlocks once `draft_memo` completes and includes any paralegal edits made in the memo editor.
+- **Download Brief (PDF):** Powered by `@react-pdf/renderer`, unlocks once `draft_memo` completes and includes paralegal edits plus **Section 7: Attached Unit-Level Evidence Exhibits** (including photo thumbnails).
 
 ---
 
