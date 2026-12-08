@@ -2,11 +2,13 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import {
+  AudioLines,
   Bot,
   Camera,
   FileSpreadsheet,
   FileText,
   Loader2,
+  Mic,
   Paperclip,
   Send,
   Sparkles,
@@ -29,8 +31,10 @@ import {
   MatchFundResult,
   MatchStatutesResult,
   ToolCallItem,
+  VoiceInstructionMeta,
 } from "@/lib/types";
 import { uploadCaseFilesToApi } from "@/lib/upload-client";
+import { CompiledVoicePayload, VoiceInstructionBar } from "./VoiceInstructionBar";
 import {
   buildDemoEquityAudit,
   buildDemoFunds,
@@ -68,6 +72,7 @@ export function ConversationWorkspace({
   caseState,
   onSyncCaseFromAgent,
   onUploadExtracted,
+  onVoiceCasePatch,
   onToolComplete,
   editedMarkdown,
   onChangeMarkdown,
@@ -85,6 +90,7 @@ export function ConversationWorkspace({
     docketRows: DocketRowOption[],
     sourceLabel: string
   ) => void;
+  onVoiceCasePatch: (patch: Partial<CaseState>) => void;
   onToolComplete: (name: keyof BriefChecklistState, payload: unknown) => void;
   editedMarkdown: string;
   onChangeMarkdown: (val: string) => void;
@@ -103,6 +109,8 @@ export function ConversationWorkspace({
   const [input, setInput] = useState("");
   const [isRunning, setIsRunning] = useState(false);
   const [isUploadingInChat, setIsUploadingInChat] = useState(false);
+  const [voiceOpen, setVoiceOpen] = useState(false);
+  const [agUiVoicePrompt, setAgUiVoicePrompt] = useState<string | null>(null);
   const [sessionId] = useState(() => `session-${Date.now()}`);
   const bottomRef = useRef<HTMLDivElement>(null);
   const chatFileInputRef = useRef<HTMLInputElement>(null);
@@ -120,7 +128,11 @@ export function ConversationWorkspace({
   useEffect(() => {
     if (queuedPrompt && !isRunning) {
       onClearQueuedPrompt();
-      void handleSend(queuedPrompt);
+      if (mode === "ag-ui") {
+        setAgUiVoicePrompt(queuedPrompt);
+      } else {
+        void handleSend(queuedPrompt);
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [queuedPrompt]);
@@ -179,23 +191,48 @@ export function ConversationWorkspace({
     if (canonical === "draft_memo") onToolComplete("memo", payload);
   };
 
-  const runDemoWorkflow = async (promptText: string, assistantId: string) => {
+  const runDemoWorkflow = async (
+    promptText: string,
+    assistantId: string,
+    explicitTools?: string[],
+    effectiveCaseState?: CaseState
+  ) => {
+    const activeCase = effectiveCaseState || caseState;
     const lower = promptText.toLowerCase();
     const plannedTools: Array<{ name: string; build: () => unknown; summary: string }> = [];
 
+    const wantsTool = (toolName: string, keywordMatch: boolean) =>
+      explicitTools && explicitTools.length > 0 ? explicitTools.includes(toolName) : keywordMatch;
+
     if (
-      lower.includes("hearing") ||
-      lower.includes("cold") ||
-      lower.includes("mold") ||
-      lower.includes("hazard") ||
-      lower.includes("311")
+      wantsTool(
+        "find_hazards",
+        lower.includes("hearing") ||
+          lower.includes("cold") ||
+          lower.includes("mold") ||
+          lower.includes("hazard") ||
+          lower.includes("311")
+      )
     ) {
       plannedTools.push({
         name: "find_hazards",
-        build: () => buildDemoHazards(caseState),
+        build: () => buildDemoHazards(activeCase),
         summary:
           "Corroborated **3 open residential 311 complaints** within 150m via BigQuery `AI.EMBED + VECTOR_SEARCH`, while filtering out **3 planted near-miss decoys** (1 Commercial warehouse, 1 Closed/Abated repair, and 1 No-Violation proactive sweep).",
       });
+    }
+
+    if (
+      wantsTool(
+        "match_statutes",
+        lower.includes("hearing") ||
+          lower.includes("cold") ||
+          lower.includes("mold") ||
+          lower.includes("hazard") ||
+          lower.includes("statute") ||
+          lower.includes("311")
+      )
+    ) {
       plannedTools.push({
         name: "match_statutes",
         build: () => buildDemoStatutes(),
@@ -204,55 +241,81 @@ export function ConversationWorkspace({
       });
     }
 
-    if (lower.includes("fund") || lower.includes("eligible") || lower.includes("ami") || lower.includes("relief")) {
+    if (
+      wantsTool(
+        "match_fund",
+        lower.includes("fund") ||
+          lower.includes("eligible") ||
+          lower.includes("ami") ||
+          lower.includes("relief")
+      )
+    ) {
       plannedTools.push({
         name: "match_fund",
-        build: () => buildDemoFunds(caseState),
-        summary: `Evaluated all 4 NYC stabilization programs at **${caseState.ami_percent}% AMI**: household qualifies for **${
-          buildDemoFunds(caseState).funds.filter((f) => f.eligible).length
+        build: () => buildDemoFunds(activeCase),
+        summary: `Evaluated all 4 NYC stabilization programs at **${activeCase.ami_percent}% AMI**: household qualifies for **${
+          buildDemoFunds(activeCase).funds.filter((f) => f.eligible).length
         } emergency program(s)**.`,
       });
     }
 
-    if (lower.includes("equity") || lower.includes("audit") || lower.includes("burden") && !lower.includes("block")) {
+    if (
+      wantsTool(
+        "equity_audit",
+        lower.includes("equity") ||
+          lower.includes("audit") ||
+          (lower.includes("burden") && !lower.includes("block"))
+      )
+    ) {
       plannedTools.push({
         name: "equity_audit",
-        build: () => buildDemoEquityAudit(caseState),
+        build: () => buildDemoEquityAudit(activeCase),
         summary:
           "Completed post-output Corridor Equity Audit (`audit_*` kept strictly out of retrieval/ranking; 4 quarterly eviction rows pre-aggregated cleanly per tract).",
       });
     }
 
-    if (lower.includes("block") || lower.includes("hotspot") || lower.includes("quarter") || lower.includes("map")) {
+    if (
+      wantsTool(
+        "hotspots",
+        lower.includes("block") ||
+          lower.includes("hotspot") ||
+          lower.includes("quarter") ||
+          lower.includes("map")
+      )
+    ) {
       plannedTools.push({
         name: "hotspots",
-        build: () => buildDemoHotspots(caseState),
+        build: () => buildDemoHotspots(activeCase),
         summary:
           "Mapped the heaviest open-residential-hazard clusters paired with pre-aggregated annual modeled filings across Bronx & Upper Manhattan.",
       });
-      if (!plannedTools.some((t) => t.name === "equity_audit")) {
+      if (!plannedTools.some((t) => t.name === "equity_audit") && (!explicitTools || explicitTools.length === 0)) {
         plannedTools.push({
           name: "equity_audit",
-          build: () => buildDemoEquityAudit(caseState),
+          build: () => buildDemoEquityAudit(activeCase),
           summary: "Attached tract-level severe rent burden & silent-distress under-reporting check.",
         });
       }
     }
 
     if (
-      lower.includes("memo") ||
-      lower.includes("brief") ||
-      lower.includes("draft") ||
-      lower.includes("packet") ||
-      lower.includes("cannot prove") ||
-      lower.includes("not prove")
+      wantsTool(
+        "draft_memo",
+        lower.includes("memo") ||
+          lower.includes("brief") ||
+          lower.includes("draft") ||
+          lower.includes("packet") ||
+          lower.includes("cannot prove") ||
+          lower.includes("not prove")
+      )
     ) {
       if (lower.includes("prove")) {
         onToolComplete("gapsConfirmed", true);
       }
       plannedTools.push({
         name: "draft_memo",
-        build: () => buildDemoMemo(caseState),
+        build: () => buildDemoMemo(activeCase),
         summary:
           "Drafted the **Tenant Stabilization Intake Memo** with cited 311 IDs, statutory defenses, fund referral, and explicit 100-block evidentiary caveats. You can edit it inline or click **Download Brief (PDF)**.",
       });
@@ -263,13 +326,13 @@ export function ConversationWorkspace({
       plannedTools.push(
         {
           name: "find_hazards",
-          build: () => buildDemoHazards(caseState),
+          build: () => buildDemoHazards(activeCase),
           summary: "Ran semantic 311 search + residential open-case guardrails.",
         },
         {
           name: "match_fund",
-          build: () => buildDemoFunds(caseState),
-          summary: `Checked emergency stabilization funds at ${caseState.ami_percent}% AMI.`,
+          build: () => buildDemoFunds(activeCase),
+          summary: `Checked emergency stabilization funds at ${activeCase.ami_percent}% AMI.`,
         }
       );
     }
@@ -487,7 +550,10 @@ export function ConversationWorkspace({
     }
   };
 
-  const handleSend = async (rawPrompt?: string) => {
+  const handleSend = async (
+    rawPrompt?: string,
+    voiceContext?: { meta: VoiceInstructionMeta; patchedCase?: CaseState }
+  ) => {
     const text = (rawPrompt ?? input).trim();
     if (!text || isRunning) return;
     setInput("");
@@ -497,6 +563,7 @@ export function ConversationWorkspace({
       id: `u-${Date.now()}`,
       role: "user",
       content: text,
+      voiceMeta: voiceContext?.meta,
       timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
     };
 
@@ -516,13 +583,47 @@ export function ConversationWorkspace({
       if (mode === "adk-web") {
         await runAdkWebSse(text, assistantId);
       } else {
-        await runDemoWorkflow(text, assistantId);
+        await runDemoWorkflow(
+          text,
+          assistantId,
+          voiceContext?.meta.targetTools,
+          voiceContext?.patchedCase
+        );
       }
     } catch {
       // Seamless fallback to demo cards if local ADK server isn't started yet
-      await runDemoWorkflow(text, assistantId);
+      await runDemoWorkflow(
+        text,
+        assistantId,
+        voiceContext?.meta.targetTools,
+        voiceContext?.patchedCase
+      );
     } finally {
       setIsRunning(false);
+    }
+  };
+
+  const handleDispatchVoice = (payload: CompiledVoicePayload) => {
+    let nextCase = caseState;
+    if (Object.keys(payload.casePatch).length > 0) {
+      onVoiceCasePatch(payload.casePatch);
+      nextCase = {
+        ...caseState,
+        ...payload.casePatch,
+        hazards:
+          payload.casePatch.hazards && payload.casePatch.hazards.length > 0
+            ? Array.from(new Set([...(caseState.hazards || []), ...payload.casePatch.hazards]))
+            : caseState.hazards,
+      };
+    }
+
+    if (mode === "ag-ui") {
+      setAgUiVoicePrompt(payload.meta.agentInstruction);
+    } else {
+      void handleSend(payload.meta.agentInstruction, {
+        meta: payload.meta,
+        patchedCase: nextCase,
+      });
     }
   };
 
@@ -547,22 +648,37 @@ export function ConversationWorkspace({
           </div>
         </div>
 
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-1 text-xs font-semibold text-[var(--text-secondary)]">
-          <span
-            className={`h-2 w-2 rounded-full ${
-              mode === "adk-web"
-                ? "bg-emerald-500"
-                : mode === "ag-ui"
-                ? "bg-sky-500"
-                : "bg-amber-500"
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setVoiceOpen((v) => !v)}
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition ${
+              voiceOpen
+                ? "border-[var(--accent-primary)] bg-[var(--accent-soft)] text-[var(--accent-primary)]"
+                : "border-[var(--border-subtle)] bg-[var(--surface-card)] text-[var(--text-primary)] hover:border-[var(--accent-primary)]"
             }`}
-          />
-          {mode === "adk-web"
-            ? `Connected: adk web (${adkAppName})`
-            : mode === "ag-ui"
-            ? "Connected: CopilotKit AG-UI"
-            : "Interactive Demo Engine"}
-        </span>
+          >
+            <Mic className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+            Voice (Gemini 3.8 Live)
+          </button>
+
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-1 text-xs font-semibold text-[var(--text-secondary)]">
+            <span
+              className={`h-2 w-2 rounded-full ${
+                mode === "adk-web"
+                  ? "bg-emerald-500"
+                  : mode === "ag-ui"
+                  ? "bg-sky-500"
+                  : "bg-amber-500"
+              }`}
+            />
+            {mode === "adk-web"
+              ? `Connected: adk web (${adkAppName})`
+              : mode === "ag-ui"
+              ? "Connected: CopilotKit AG-UI"
+              : "Interactive Demo Engine"}
+          </span>
+        </div>
       </div>
 
       {/* Suggestion Chips (Always accessible per AGENTS.md §5.3) */}
@@ -588,13 +704,25 @@ export function ConversationWorkspace({
 
       {/* Mode Switch: Native CopilotChat when AG-UI server.py is selected, or ADK-Web SSE / Demo Stream */}
       {mode === "ag-ui" ? (
-        <AgUiCopilotChatSurface
-          caseState={caseState}
-          onSyncCaseFromAgent={onSyncCaseFromAgent}
-          onToolComplete={onToolComplete}
-          editedMarkdown={editedMarkdown}
-          onChangeMarkdown={onChangeMarkdown}
-        />
+        <div className="flex flex-1 flex-col overflow-hidden">
+          {voiceOpen && (
+            <VoiceInstructionBar
+              caseState={caseState}
+              isBusy={isRunning}
+              onClose={() => setVoiceOpen(false)}
+              onDispatchVoiceInstruction={handleDispatchVoice}
+            />
+          )}
+          <AgUiCopilotChatSurface
+            caseState={caseState}
+            onSyncCaseFromAgent={onSyncCaseFromAgent}
+            onToolComplete={onToolComplete}
+            editedMarkdown={editedMarkdown}
+            onChangeMarkdown={onChangeMarkdown}
+            queuedPrompt={agUiVoicePrompt}
+            onClearQueuedPrompt={() => setAgUiVoicePrompt(null)}
+          />
+        </div>
       ) : (
         <>
           <div className="flex-1 space-y-4 overflow-y-auto p-4">
@@ -618,6 +746,29 @@ export function ConversationWorkspace({
                 >
                   {msg.role === "user" ? (
                     <div className="space-y-2">
+                      {msg.voiceMeta && (
+                        <div className="rounded-lg bg-black/15 px-2.5 py-1.5 text-[11px] space-y-1">
+                          <div className="flex flex-wrap items-center justify-between gap-1.5 font-bold">
+                            <span className="inline-flex items-center gap-1">
+                              <AudioLines className="h-3 w-3" />
+                              {msg.voiceMeta.modelUsed}
+                            </span>
+                            <div className="flex flex-wrap gap-1">
+                              {msg.voiceMeta.targetTools.map((t) => (
+                                <span
+                                  key={t}
+                                  className="rounded bg-white/20 px-1.5 py-0.5 font-mono text-[10px]"
+                                >
+                                  {t}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                          <p className="opacity-90 italic">
+                            Spoken: &ldquo;{msg.voiceMeta.transcript}&rdquo;
+                          </p>
+                        </div>
+                      )}
                       <p className="leading-relaxed">{msg.content}</p>
                       {msg.attachments && msg.attachments.length > 0 && (
                         <div className="flex flex-wrap gap-1.5 pt-1">
@@ -665,6 +816,16 @@ export function ConversationWorkspace({
             <div ref={bottomRef} />
           </div>
 
+          {/* Expandable Gemini 3.8 Live Voice Instruction Panel */}
+          {voiceOpen && (
+            <VoiceInstructionBar
+              caseState={caseState}
+              isBusy={isRunning}
+              onClose={() => setVoiceOpen(false)}
+              onDispatchVoiceInstruction={handleDispatchVoice}
+            />
+          )}
+
           {/* Input Composer */}
           <form
             onSubmit={(e) => {
@@ -674,6 +835,20 @@ export function ConversationWorkspace({
             className="border-t border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-3"
           >
             <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={isRunning}
+                onClick={() => setVoiceOpen((v) => !v)}
+                title="Speak voice instructions (Gemini 3.8 Live Speech-to-Instruction)"
+                aria-label="Toggle Gemini 3.8 Live voice input"
+                className={`inline-flex items-center justify-center rounded-xl border p-2.5 transition focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)] disabled:opacity-45 ${
+                  voiceOpen
+                    ? "border-[var(--accent-primary)] bg-[var(--accent-soft)] text-[var(--accent-primary)]"
+                    : "border-[var(--border-subtle)] bg-[var(--surface-card)] text-[var(--text-secondary)] hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)]"
+                }`}
+              >
+                <Mic className="h-4 w-4" />
+              </button>
               <input
                 ref={chatFileInputRef}
                 type="file"

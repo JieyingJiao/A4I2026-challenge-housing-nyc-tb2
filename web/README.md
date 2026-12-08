@@ -41,7 +41,9 @@ Synced bidirectionally to `state["case"]` (`useCoAgent` in AG-UI mode; `state_de
 
 ### Center Pane — Working Intake Conversation (`components/ConversationWorkspace.tsx` & `components/ToolCards.tsx`)
 Not a static dashboard or raw chat log—every ADK tool call streams inline as a skeleton loader that resolves into a structured card:
-- **3 Quick Intake Prompt Chips** & **Chat File Attach (`Paperclip`):** Attach Excel, PDF, or unit photos directly in the conversation bar to auto-fill the Case File and trigger corroboration + fund checks in one turn.
+- **3 Quick Intake Prompt Chips**, **Voice Instructions (`Mic` · `gemini-3.8-live`)**, & **Chat File Attach (`Paperclip`):**
+  - **Voice (`Mic`):** Streams 16kHz PCM audio to **`gemini-3.8-live`** (`BidiGenerateContent` WebSocket via `/api/voice-live`) to transcribe speech, scrub unit/name PII, auto-update spoken Case File fields, and compile targeted instructions for the ADK agent (plus 3 mic-free simulation presets).
+  - **Attach (`Paperclip`):** Attach Excel, PDF, or unit photos directly in the conversation bar to auto-fill the Case File and trigger corroboration + fund checks in one turn.
 - **`find_hazards` Card:** Shows corroborated open residential 311 complaints (complaint ID, amber `Open` status badge, complaint type, 2-line narrative, distance in meters, and `AI.EMBED + VECTOR_SEARCH` similarity %), a prominent collapsible **Filtered Out Near-Miss Decoys** drawer (`DECOY-*` Commercial / Closed-Abated / No-Violation traps), and an amber evidentiary boundary callout.
 - **`match_statutes` Card:** Displays matched municipal habitability, heating minimum, rent-stay, and anti-retaliation citations (`code_citation`, plain-language summary, covered hazards).
 - **`match_fund` Card:** Compares emergency stabilization programs with green `Eligible` / gray `Not eligible` badges, one-line eligibility reasoning, AMI cap vs. household AMI%, open-habitability requirement flag, deadline, portal link, and a **Recharts** horizontal bar chart of remaining funding pool ($k).
@@ -110,6 +112,8 @@ web/
 ├── app/
 │   ├── api/adk/route.ts          # adk web / adk api_server auto-detect + /run_sse proxy
 │   ├── api/copilotkit/route.ts   # CopilotKit Runtime -> AG-UI HttpAgent ("navigator")
+│   ├── api/intake-upload/route.ts # Multimodal + deterministic Excel/PDF/Photo parser
+│   ├── api/voice-live/route.ts   # Gemini 3.8 Live (BidiGenerateContent) speech-to-instruction API
 │   ├── globals.css               # CSS variables for all 4 UI theme templates
 │   ├── layout.tsx                # Root layout + Sonner toast provider
 │   └── page.tsx                  # 3-pane workspace, header countdown, template & backend drawers
@@ -118,13 +122,18 @@ web/
 │   ├── BriefChecklistPanel.tsx   # Right-pane 0/6 Stabilization Brief tracker
 │   ├── BriefPdfButton.tsx        # @react-pdf/renderer legal-aid packet exporter
 │   ├── CaseFilePanel.tsx         # Left-pane editable shared case state
+│   ├── CaseIntakeUploader.tsx    # Drag-and-drop Excel/PDF/Photo uploader & Evidence Vault
 │   ├── ConversationWorkspace.tsx # Center-pane chat, suggestion chips & adk web SSE / Demo runner
 │   ├── HotspotMapInner.tsx       # Client-only Leaflet 100-block cluster map
-│   └── ToolCards.tsx             # Inline cards + Recharts charts + decoy collapsible
+│   ├── ToolCards.tsx             # Inline cards + Recharts charts + decoy collapsible
+│   └── VoiceInstructionBar.tsx   # Gemini 3.8 Live voice recorder, meter & instruction compiler
 ├── lib/
 │   ├── demo-data.ts              # Realistic NYC demo fixtures & live AMI% recalculation
+│   ├── intake-parser.ts          # PII scrubber + Excel/PDF/text extraction
 │   ├── themes.ts                 # 4 visual template definitions
-│   └── types.ts                  # TypeScript interfaces matching docs/tool-contract.md
+│   ├── types.ts                  # TypeScript interfaces matching docs/tool-contract.md
+│   ├── upload-client.ts          # EXIF-stripped thumbnails, .xlsx template & sample packet builder
+│   └── voice-client.ts           # 16kHz PCM AudioContext recorder & Gemini 3.8 Live client
 ├── Dockerfile                    # Standalone Next.js Cloud Run container
 └── next.config.ts                # output: "standalone"
 ```

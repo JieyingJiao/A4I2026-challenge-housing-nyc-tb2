@@ -4,6 +4,7 @@ const isWindows = process.platform === "win32";
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  serverExternalPackages: ["ws"],
   ...(isWindows
     ? {
         experimental: {

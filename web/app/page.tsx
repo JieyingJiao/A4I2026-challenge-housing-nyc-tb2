@@ -473,6 +473,9 @@ export default function NavigatorPage() {
               caseState={caseState}
               onSyncCaseFromAgent={(next) => setCaseState(next)}
               onUploadExtracted={handleUploadExtracted}
+              onVoiceCasePatch={(patch) =>
+                applyCasePatch(patch, [], "Gemini 3.8 Live Voice Command")
+              }
               onToolComplete={handleToolComplete}
               editedMarkdown={editedMarkdown}
               onChangeMarkdown={setEditedMarkdown}

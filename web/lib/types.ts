@@ -175,6 +175,15 @@ export interface ToolCallItem {
   result?: unknown;
 }
 
+export interface VoiceInstructionMeta {
+  transcript: string;
+  agentInstruction: string;
+  targetTools: string[];
+  modelUsed: string;
+  casePatchApplied: string[];
+  durationSec?: number;
+}
+
 export interface ChatMessage {
   id: string;
   role: "user" | "assistant";
@@ -182,6 +191,7 @@ export interface ChatMessage {
   timestamp: string;
   toolCalls?: ToolCallItem[];
   attachments?: EvidenceExhibit[];
+  voiceMeta?: VoiceInstructionMeta;
   isStreaming?: boolean;
 }
 

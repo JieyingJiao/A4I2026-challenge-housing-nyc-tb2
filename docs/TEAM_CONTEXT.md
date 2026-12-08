@@ -191,10 +191,12 @@ gcloud run deploy $BACKEND --source . --project=$PROJECT_ID --region=$REGION \
 BACKEND_URL=$(gcloud run services describe $BACKEND --project=$PROJECT_ID --region=$REGION --format='value(status.url)')
 curl -s "$BACKEND_URL/healthz"
 
-# 4. Wire the live Frontend Cloud Run service to the live Backend
+# 4. Wire the live Frontend Cloud Run service to the live Backend (+ Gemini 3.8 Live Voice)
 gcloud run services update $FRONTEND --project=$PROJECT_ID --region=$REGION \
-  --update-env-vars AGENT_URL=$BACKEND_URL/
+  --update-env-vars AGENT_URL=$BACKEND_URL/,GEMINI_LIVE_MODEL=gemini-3.8-live,GOOGLE_CLOUD_PROJECT=$PROJECT_ID,GOOGLE_CLOUD_LOCATION=$REGION
 ```
+
+> **Voice Instructions (`gemini-3.8-live`):** The frontend's `/api/voice-live` route opens a `BidiGenerateContent` WebSocket to `GEMINI_LIVE_MODEL` (`gemini-3.8-live`) using Vertex AI ADC (or `GEMINI_API_KEY`) to turn paralegal voice commands into PII-scrubbed `state["case"]` patches and targeted ADK agent instructions. Ensure `roles/aiplatform.user` is granted to the Cloud Run service account if using Vertex AI ADC.
 
 ---
 
