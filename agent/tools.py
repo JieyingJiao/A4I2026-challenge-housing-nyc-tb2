@@ -7,7 +7,7 @@ Implements the six tool contracts expected by the frontend generative UI
 2. `match_statutes`: Queries `municipal_housing_ordinance_statutes` for NY defenses.
 3. `match_fund`: Evaluates `rental_relief_program_bulletins` against AMI% & open 311 proof.
 4. `equity_audit`: Post-output-only Equity Audit on `audit_*` shares & `v_tract_pressure`.
-5. `hotspots`: Pre-aggregated 100-block open-hazard & modeled eviction clusters for Leaflet.
+5. `hotspots`: Pre-aggregated 100-block open-hazard & modeled eviction clusters for Google Maps.
 6. `draft_memo`: Synthesizes the 6-section Tenant Stabilization Brief & Markdown memo.
 """
 
@@ -650,7 +650,7 @@ def hotspots(
         focus_tract_geoid: Optional 11-character census tract GEOID to center the map on.
 
     Returns:
-        Dictionary matching HotspotsResult (`center` and `clusters` for Leaflet map).
+        Dictionary matching HotspotsResult (`center` and `clusters` for Google Maps Platform).
     """
     case = _get_case_state(tool_context)
     focus_geoid = normalize_geoid(

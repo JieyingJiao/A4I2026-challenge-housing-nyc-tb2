@@ -1,6 +1,6 @@
 # Tenant Stabilization Navigator — Frontend UI & Integration Guide
 
-A **Right-to-Counsel working intake workspace** built with **Next.js (App Router)**, **TypeScript**, **Tailwind CSS**, **CopilotKit**, **Recharts**, **Leaflet**, and **`@react-pdf/renderer`**. Designed to connect seamlessly to both **`adk web` / `adk api_server`** (`/run_sse`) and **CopilotKit AG-UI** (`server.py`).
+A **Right-to-Counsel working intake workspace** built with **Next.js (App Router)**, **TypeScript**, **Tailwind CSS**, **CopilotKit**, **Recharts**, **Google Maps Platform**, and **`@react-pdf/renderer`**. Designed to connect seamlessly to both **`adk web` / `adk api_server`** (`/run_sse`) and **CopilotKit AG-UI** (`server.py`).
 
 ---
 
@@ -44,7 +44,7 @@ Not a static dashboard or raw chat log—every ADK tool call streams inline as a
 - **`match_statutes` Card:** Displays matched municipal habitability, heating minimum, rent-stay, and anti-retaliation citations (`code_citation`, plain-language summary, covered hazards).
 - **`match_fund` Card:** Compares emergency stabilization programs with green `Eligible` / gray `Not eligible` badges, one-line eligibility reasoning, AMI cap vs. household AMI%, open-habitability requirement flag, deadline, portal link, and a **Recharts** horizontal bar chart of remaining funding pool ($k).
 - **`equity_audit` Card:** Post-output corridor Equity Audit (`audit_*` columns kept strictly out of retrieval/ranking; 4-quarter modeled eviction filings pre-aggregated per `census_tract_geoid` to avoid 4x join inflation) with a **Recharts** corridor vs. metro demographic chart and silent-distress note.
-- **`hotspots` Card:** Client-only (`ssr: false`) **Leaflet** 100-block cluster map with clickable markers showing tract GEOID, open 311 counts, modeled annual filings, and severe rent burden %.
+- **`hotspots` Card:** Client-only (`ssr: false`) **Google Maps Platform** 100-block cluster map with MTA Transit Layer toggle, clickable markers showing tract GEOID, open 311 counts, modeled annual filings, severe rent burden %, and 1-click Housing Court transit routing.
 - **`draft_memo` Card:** Editable Markdown legal-aid intake memo preview with inline PDF download.
 
 ### Right Pane — Stabilization Brief Checklist & PDF Export (`components/BriefChecklistPanel.tsx` & `components/BriefPdfButton.tsx`)
@@ -117,7 +117,7 @@ web/
 │   ├── BriefPdfButton.tsx        # @react-pdf/renderer legal-aid packet exporter
 │   ├── CaseFilePanel.tsx         # Left-pane editable shared case state
 │   ├── ConversationWorkspace.tsx # Center-pane chat, suggestion chips & adk web SSE / Demo runner
-│   ├── HotspotMapInner.tsx       # Client-only Leaflet 100-block cluster map
+│   ├── HotspotMapInner.tsx       # Client-only Google Maps 100-block cluster & transit map
 │   └── ToolCards.tsx             # Inline cards + Recharts charts + decoy collapsible
 ├── lib/
 │   ├── demo-data.ts              # Realistic NYC demo fixtures & live AMI% recalculation

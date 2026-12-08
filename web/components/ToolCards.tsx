@@ -48,12 +48,13 @@ import {
 } from "@/lib/types";
 import { DownloadBriefButton } from "./BriefPdfButton";
 import { FormattedMarkdown } from "./FormattedMarkdown";
+import { getHousingCourtTransitUrl } from "@/lib/transit";
 
 const HotspotMap = dynamic(() => import("./HotspotMapInner"), {
   ssr: false,
   loading: () => (
-    <div className="h-64 w-full animate-pulse rounded-xl bg-[var(--surface-muted)] flex items-center justify-center text-xs text-[var(--text-muted)]">
-      Loading 100-block Leaflet cluster map...
+    <div className="h-72 w-full animate-pulse rounded-xl bg-[var(--surface-muted)] flex items-center justify-center text-xs text-[var(--text-muted)]">
+      Loading Google Maps corridor &amp; transit overlay...
     </div>
   ),
 });
@@ -884,7 +885,7 @@ export function HotspotsToolCard({ data }: { data: HotspotsResult }) {
               Rent-Burdened Corridor Open-Hazard Hotspots
             </h4>
             <p className="text-xs text-[var(--text-muted)]">
-              100-block clusters · Click a circle for tract GEOID, open 311s &amp; modeled filings
+              Google Maps Platform · Click a cluster for tract metrics, MTA transit lines &amp; Housing Court routing
             </p>
           </div>
         </div>
@@ -893,43 +894,57 @@ export function HotspotsToolCard({ data }: { data: HotspotsResult }) {
       <HotspotMap data={data} />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-        {data.clusters.slice(0, 4).map((c) => (
-          <div
-            key={c.id}
-            className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-2.5 text-xs space-y-1.5"
-          >
-            <div className="flex items-start justify-between gap-2">
-              <p className="font-bold text-[var(--text-primary)] leading-snug">
-                {c.block_address.replace(", New York, NY", "")}
-              </p>
-              <span className="shrink-0 rounded-full bg-amber-500/15 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-800 dark:text-amber-300">
-                {c.open_311_count} Open 311
-              </span>
-            </div>
-
-            <div className="space-y-1">
-              <div className="flex items-center justify-between text-[11px] text-[var(--text-muted)]">
-                <span>Severe Rent Burden</span>
-                <span className="font-mono font-bold text-rose-600 dark:text-rose-400">
-                  {c.severe_rent_burden_pct}%
+        {data.clusters.slice(0, 4).map((c) => {
+          const transit = getHousingCourtTransitUrl(c.lat, c.lng, c.census_tract_geoid);
+          return (
+            <div
+              key={c.id}
+              className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-2.5 text-xs space-y-1.5"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <p className="font-bold text-[var(--text-primary)] leading-snug">
+                  {c.block_address.replace(", New York, NY", "")}
+                </p>
+                <span className="shrink-0 rounded-full bg-amber-500/15 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-800 dark:text-amber-300">
+                  {c.open_311_count} Open 311
                 </span>
               </div>
-              <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-muted)]">
-                <div
-                  style={{ width: `${Math.min(100, Math.round(c.severe_rent_burden_pct))}%` }}
-                  className="h-full rounded-full bg-rose-500"
-                />
+
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-[11px] text-[var(--text-muted)]">
+                  <span>Severe Rent Burden</span>
+                  <span className="font-mono font-bold text-rose-600 dark:text-rose-400">
+                    {c.severe_rent_burden_pct}%
+                  </span>
+                </div>
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-muted)]">
+                  <div
+                    style={{ width: `${Math.min(100, Math.round(c.severe_rent_burden_pct))}%` }}
+                    className="h-full rounded-full bg-rose-500"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
+                <span className="truncate max-w-[140px]">{c.top_hazard}</span>
+                <span className="rounded bg-[var(--surface-muted)] px-1.5 py-0.5 font-mono font-semibold text-[var(--text-secondary)]">
+                  {c.annual_modeled_filings} Filings/yr
+                </span>
+              </div>
+
+              <div className="pt-1 border-t border-[var(--border-subtle)]">
+                <a
+                  href={transit.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--accent-primary)] hover:underline"
+                >
+                  {transit.courtName} Transit <ExternalLink className="h-3 w-3" />
+                </a>
               </div>
             </div>
-
-            <div className="flex items-center justify-between text-[11px] text-[var(--text-muted)]">
-              <span className="truncate max-w-[140px]">{c.top_hazard}</span>
-              <span className="rounded bg-[var(--surface-muted)] px-1.5 py-0.5 font-mono font-semibold text-[var(--text-secondary)]">
-                {c.annual_modeled_filings} Filings/yr
-              </span>
-            </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );
