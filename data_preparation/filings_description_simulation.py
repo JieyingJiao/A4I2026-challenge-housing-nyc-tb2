@@ -2,7 +2,7 @@
 """
 filings_description_simulation.py
 
-Simulates realistic, diverse first-person tenant statements ('tenante_description')
+Simulates realistic, diverse first-person tenant statements ('tenant_description')
 for court eviction filing records, reflecting financial hardship, habitability issues,
 arrears levels, and eviction notice/proceedings context.
 """
@@ -117,14 +117,18 @@ def simulate_filings_descriptions(
     input_path: Path,
     output_path: Path,
     seed: int = 42,
-    column_name: str = "tenante_description",
-    add_standard_alias: bool = True,
+    column_name: str = "tenant_description",
 ) -> pd.DataFrame:
     """
     Reads eviction filings parquet, simulates tenant descriptions, and writes the updated dataset.
     """
     print(f"Reading input dataset from: {input_path}")
     df = pd.read_parquet(input_path)
+
+    # Clean up any legacy typo column if present
+    if "tenante_description" in df.columns:
+        df = df.drop(columns=["tenante_description"])
+
     print(f"Loaded {len(df):,} rows with columns: {list(df.columns)}")
 
     rng = random.Random(seed)
@@ -132,12 +136,8 @@ def simulate_filings_descriptions(
 
     descriptions = [generate_tenant_description(row, rng) for _, row in df.iterrows()]
 
-    # Assign primary requested column name
+    # Assign single standard column name
     df[column_name] = descriptions
-
-    # Also add tenant_description alias if standard naming is preferred
-    if add_standard_alias and column_name != "tenant_description":
-        df["tenant_description"] = descriptions
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     df.to_parquet(output_path, index=False)
@@ -175,8 +175,8 @@ def main():
     parser.add_argument(
         "--col-name",
         type=str,
-        default="tenante_description",
-        help="Column name for the generated text (default: tenante_description)",
+        default="tenant_description",
+        help="Column name for the generated text (default: tenant_description)",
     )
 
     args = parser.parse_args()
