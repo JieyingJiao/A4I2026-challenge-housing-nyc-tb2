@@ -61,6 +61,7 @@ export default function NavigatorPage() {
         const info = await res.json();
         if (info?.ok && info.protocol === "adk-web") {
           setMode("adk-web");
+          if (info.baseUrl) setAdkUrl(info.baseUrl);
           setAvailableApps(info.apps || []);
           if (info.defaultApp) setAdkAppName(info.defaultApp);
           toast.success(
@@ -68,6 +69,7 @@ export default function NavigatorPage() {
           );
         } else if (info?.ok && info.protocol === "ag-ui") {
           setMode("ag-ui");
+          if (info.baseUrl) setAdkUrl(info.baseUrl);
           toast.success("Auto-connected to AG-UI ADK server");
         }
       } catch {

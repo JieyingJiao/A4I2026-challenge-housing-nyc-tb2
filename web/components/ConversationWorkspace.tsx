@@ -40,6 +40,7 @@ import {
   ToolSkeletonCard,
 } from "./ToolCards";
 import { AgUiCopilotChatSurface } from "./AgUiCopilotChatSurface";
+import { FormattedMarkdown } from "./FormattedMarkdown";
 
 function normalizeToolKey(rawName: string): string {
   const n = rawName.toLowerCase();
@@ -353,6 +354,7 @@ export function ConversationWorkspace({
             }
 
             if (part.functionCall) {
+              accumulatedText = "";
               const fc = part.functionCall;
               const id = fc.id || fc.name;
               toolMap.set(id, {
@@ -549,8 +551,8 @@ export function ConversationWorkspace({
                       )}
 
                       {msg.content && (
-                        <div className="rounded-2xl rounded-tl-sm border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-4 py-3 text-sm leading-relaxed text-[var(--text-primary)] whitespace-pre-line">
-                          {msg.content}
+                        <div className="rounded-2xl rounded-tl-sm border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-4 py-3 text-sm leading-relaxed text-[var(--text-primary)]">
+                          <FormattedMarkdown content={msg.content} />
                         </div>
                       )}
                     </>
