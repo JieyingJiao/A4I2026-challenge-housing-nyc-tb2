@@ -204,6 +204,34 @@ export default function NavigatorPage() {
     toast.info(`Removed exhibit ${exhibitId}`);
   };
 
+  const handleChatExtractedPatch = (patch: Partial<CaseState>) => {
+    const keys = Object.keys(patch);
+    if (keys.length === 0) return;
+
+    setCaseState((prev) => {
+      const nextIncome = patch.annual_income ?? prev.annual_income;
+      const nextHousehold = patch.household_size ?? prev.household_size;
+      const nextHazards =
+        patch.hazards && patch.hazards.length > 0 ? patch.hazards : prev.hazards;
+
+      const updated: CaseState = {
+        ...prev,
+        ...patch,
+        hazards: nextHazards,
+        ami_percent: computeAmiFromIncome(nextIncome, nextHousehold),
+      };
+
+      setBrief((bPrev) => ({
+        ...bPrev,
+        funds: buildDemoFunds(updated),
+      }));
+
+      return updated;
+    });
+
+    toast.info("Synced case details from chat report");
+  };
+
   const handleToolComplete = (
     sectionKey: keyof BriefChecklistState,
     payload: unknown
@@ -493,6 +521,7 @@ export default function NavigatorPage() {
               onVoiceCasePatch={(patch) =>
                 applyCasePatch(patch, [], "Gemini 3.8 Live Voice Command")
               }
+              onChatCasePatch={handleChatExtractedPatch}
               onToolComplete={handleToolComplete}
               editedMarkdown={editedMarkdown}
               onChangeMarkdown={setEditedMarkdown}

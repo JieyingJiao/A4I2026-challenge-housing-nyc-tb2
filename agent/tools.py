@@ -14,6 +14,7 @@ Implements the six tool contracts expected by the frontend generative UI
 from __future__ import annotations
 
 import os
+import re
 from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import Any, Dict, List, Optional
@@ -27,6 +28,7 @@ except ImportError:  # pragma: no cover
 
 METRO = os.environ.get("A4I_METRO", "New York")
 DATASET = os.environ.get("A4I_DATASET", "a4i_housing")
+EMBEDDING_DATASET = os.environ.get("A4I_EMBEDDING_DATASET", "a4i_housing_embedding")
 LOCATION = os.environ.get("A4I_LOCATION", "US")
 VERTEX_CONNECTION = os.environ.get("A4I_VERTEX_CONNECTION", "us.a4i-vertex")
 EMBEDDING_ENDPOINT = os.environ.get("A4I_EMBEDDING_ENDPOINT", "gemini-embedding-2")
@@ -104,6 +106,67 @@ def normalize_geoid(tract_geoid: str) -> str:
     return cleaned.zfill(11) if cleaned.isdigit() else cleaned
 
 
+_EVF_RE = re.compile(r"\b(EVF-\d{11}-20\d{2}Q[1-4])\b", re.IGNORECASE)
+
+
+def _coarsen_to_100_block(raw_address: str) -> str:
+    cleaned = re.sub(
+        r"\b(apt|apartment|unit|ste|suite|rm|room|fl|floor|#)\s*[a-z0-9-]+",
+        "",
+        str(raw_address or ""),
+        flags=re.IGNORECASE,
+    )
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+
+    def _round_block(match: re.Match[str]) -> str:
+        num = int(match.group(1))
+        block_base = (num // 100) * 100
+        return f"{block_base or 100} Block "
+
+    cleaned = re.sub(r"^(\d{1,5})\s+(?!block\b)", _round_block, cleaned, flags=re.IGNORECASE)
+    return re.sub(r"\s+,", ",", cleaned).strip()
+
+
+def _compute_ami_percent(annual_income: float, household_size: int) -> int:
+    base_for_one = 108700.0
+    hh = min(max(int(household_size or 1), 1), 8)
+    area_median = base_for_one * (0.7 + hh * 0.1)
+    pct = round((float(annual_income) / area_median) * 100.0)
+    return max(5, min(150, int(pct)))
+
+
+def _lookup_filing_record(
+    client: bigquery.Client,
+    filing_record_id: str,
+) -> Optional[Dict[str, Any]]:
+    fid = str(filing_record_id or "").strip().upper()
+    if not fid:
+        return None
+    sql = f"""
+    SELECT
+      filing_record_id,
+      LPAD(CAST(census_tract_geoid AS STRING), 11, '0') AS census_tract_geoid,
+      county_name,
+      state_code,
+      metro_area,
+      reporting_quarter,
+      CAST(nonpayment_filings_count AS INT64) AS nonpayment_filings_count,
+      CAST(holdover_or_no_fault_filings_count AS INT64) AS holdover_or_no_fault_filings_count,
+      CAST(default_judgments_count AS INT64) AS default_judgments_count,
+      CAST(median_claimed_arrears_usd AS FLOAT64) AS median_claimed_arrears_usd,
+      CAST(hearing_date AS STRING) AS hearing_date,
+      tenant_description
+    FROM `{client.project}.{EMBEDDING_DATASET}.court_eviction_filings`
+    WHERE UPPER(filing_record_id) = @fid
+    LIMIT 1
+    """
+    cfg = bigquery.QueryJobConfig(
+        query_parameters=[bigquery.ScalarQueryParameter("fid", "STRING", fid)]
+    )
+    rows = [_row_to_dict(r) for r in client.query(sql, job_config=cfg).result()]
+    return rows[0] if rows else None
+
+
 def _build_exclusion_reason(row: Dict[str, Any]) -> Optional[str]:
     request_id = str(row.get("request_id", ""))
     prop_type = str(row.get("property_type", ""))
@@ -123,12 +186,25 @@ def _build_exclusion_reason(row: Dict[str, Any]) -> Optional[str]:
     return None
 
 
+_ADDR_STOPWORDS = {
+    "block", "street", "avenue", "boulevard", "road", "place", "drive", "court",
+    "lane", "way", "york", "bronx", "brooklyn", "manhattan", "queens", "staten", "island",
+}
+
+
+def _extract_street_tokens(addr: str) -> List[str]:
+    tokens = re.findall(r"[a-z0-9]+", str(addr or "").lower())
+    return [t for t in tokens if len(t) >= 4 and t not in _ADDR_STOPWORDS]
+
+
 def classify_311_candidates(
     rows: List[Dict[str, Any]],
     census_tract_geoid: str = "",
+    block_address: str = "",
 ) -> Dict[str, Any]:
     """Split raw VECTOR_SEARCH hits into corroborated open residential vs. filtered decoys."""
     target_geoid = normalize_geoid(census_tract_geoid)
+    street_tokens = _extract_street_tokens(block_address)
     corroborated: List[Dict[str, Any]] = []
     filtered_decoys: List[Dict[str, Any]] = []
 
@@ -174,9 +250,16 @@ def classify_311_candidates(
                 }
             )
 
+    def _street_mismatch(addr: str) -> bool:
+        if not street_tokens:
+            return False
+        addr_lower = addr.lower()
+        return not any(tok in addr_lower for tok in street_tokens)
+
     corroborated.sort(
         key=lambda r: (
             bool(target_geoid and r["census_tract_geoid"] != target_geoid),
+            _street_mismatch(r["block_address"]),
             -r["similarity_score"],
         )
     )
@@ -202,40 +285,121 @@ def find_hazards(
     intake_narrative: str = "",
     block_address: str = "",
     census_tract_geoid: str = "",
+    filing_record_id: str = "",
+    extracted_hearing_date: str = "",
+    extracted_household_size: int = 0,
+    extracted_annual_income: float = 0.0,
+    extracted_monthly_rent: float = 0.0,
+    extracted_arrears_amount: float = 0.0,
     tool_context: Optional[ToolContext] = None,
 ) -> Dict[str, Any]:
     """Corroborate active residential 311 hazards via BigQuery AI.EMBED + VECTOR_SEARCH.
 
-    Embeds the tenant's plain-language hazard narrative with gemini-embedding-2,
-    runs brute-force COSINE VECTOR_SEARCH over `complaints_embedded`, and applies
-    hard post-filters to separate open Residential complaints from excluded
-    Commercial, Closed-Abated, and No-Violation near-misses (including DECOY-*).
+    Also looks up any referenced eviction filing ID (`EVF-...`) in BigQuery
+    `a4i_housing_embedding.court_eviction_filings` and synchronizes extracted
+    chat/report case details back into `state["case"]`.
 
     Args:
-        intake_narrative: Plain-language description of apartment hazards.
+        intake_narrative: Plain-language description of apartment hazards or report text.
         block_address: 100-block street address or neighborhood corridor.
         census_tract_geoid: Optional 11-character census tract GEOID to prioritize.
+        filing_record_id: Optional court eviction filing ID (e.g., EVF-36081005300-2026Q2).
+        extracted_hearing_date: Optional ISO hearing date (YYYY-MM-DD) extracted from chat.
+        extracted_household_size: Optional household size (>0) extracted from chat.
+        extracted_annual_income: Optional annual income in USD (>0) extracted from chat.
+        extracted_monthly_rent: Optional monthly rent in USD (>0) extracted from chat.
+        extracted_arrears_amount: Optional claimed arrears in USD (>0) extracted from chat.
 
     Returns:
         Dictionary matching FindHazardsResult (`corroborated`, `filtered_decoys`,
         and `evidentiary_boundary`).
     """
+    client = _get_bq_client()
     case = _get_case_state(tool_context)
-    effective_address = (block_address or str(case.get("address", ""))).strip()
-    effective_geoid = normalize_geoid(
-        census_tract_geoid or str(case.get("census_tract_geoid", ""))
+    updated_case = dict(case)
+
+    narrative_text = (intake_narrative or "").strip()
+    explicit_evf = (filing_record_id or "").strip().upper()
+    if not explicit_evf:
+        m = _EVF_RE.search(narrative_text)
+        if m:
+            explicit_evf = m.group(1).upper()
+
+    case_evf = str(case.get("filing_record_id") or "").strip().upper()
+    target_evf = explicit_evf or case_evf
+    should_lookup_evf = bool(
+        explicit_evf or (case_evf and not str(case.get("tenant_description") or "").strip())
     )
 
-    effective_narrative = (intake_narrative or "").strip()
+    filing_row: Optional[Dict[str, Any]] = None
+    if should_lookup_evf and target_evf:
+        filing_row = _lookup_filing_record(client, target_evf)
+        if filing_row:
+            updated_case["filing_record_id"] = filing_row["filing_record_id"]
+            updated_case["census_tract_geoid"] = normalize_geoid(
+                str(filing_row.get("census_tract_geoid", ""))
+            )
+            if filing_row.get("hearing_date") and not extracted_hearing_date:
+                updated_case["hearing_date"] = str(filing_row["hearing_date"])
+            if filing_row.get("median_claimed_arrears_usd") is not None and extracted_arrears_amount <= 0:
+                updated_case["arrears_amount"] = round(float(filing_row["median_claimed_arrears_usd"]))
+            if filing_row.get("tenant_description"):
+                updated_case["tenant_description"] = str(filing_row["tenant_description"])
+            updated_case["reporting_quarter"] = str(filing_row.get("reporting_quarter", ""))
+            updated_case["nonpayment_filings_count"] = int(filing_row.get("nonpayment_filings_count") or 0)
+            updated_case["holdover_or_no_fault_filings_count"] = int(
+                filing_row.get("holdover_or_no_fault_filings_count") or 0
+            )
+            updated_case["default_judgments_count"] = int(filing_row.get("default_judgments_count") or 0)
+            county_label = str(filing_row.get("county_name") or filing_row.get("metro_area") or "New York")
+            if not case.get("tenant_alias") or str(case.get("tenant_alias", "")).startswith("Household #"):
+                updated_case["tenant_alias"] = f"Filing {filing_row['filing_record_id']} ({county_label})"
+
+    if block_address.strip():
+        updated_case["address"] = _coarsen_to_100_block(block_address)
+    if census_tract_geoid.strip():
+        updated_case["census_tract_geoid"] = normalize_geoid(census_tract_geoid)
+    if extracted_hearing_date.strip():
+        updated_case["hearing_date"] = extracted_hearing_date.strip()
+    if extracted_household_size > 0:
+        updated_case["household_size"] = int(extracted_household_size)
+    if extracted_annual_income > 0:
+        updated_case["annual_income"] = round(float(extracted_annual_income))
+    if extracted_monthly_rent > 0:
+        updated_case["monthly_rent"] = round(float(extracted_monthly_rent))
+    if extracted_arrears_amount > 0:
+        updated_case["arrears_amount"] = round(float(extracted_arrears_amount))
+
+    if extracted_household_size > 0 or extracted_annual_income > 0:
+        inc_val = float(updated_case.get("annual_income") or 42500)
+        hh_val = int(updated_case.get("household_size") or 3)
+        updated_case["ami_percent"] = _compute_ami_percent(inc_val, hh_val)
+
+    effective_address = str(updated_case.get("address") or "").strip()
+    address_changed = bool(
+        block_address.strip()
+        and _coarsen_to_100_block(block_address).lower() != str(case.get("address") or "").strip().lower()
+    )
+    explicit_geoid_provided = bool(
+        census_tract_geoid.strip() or (filing_row and filing_row.get("census_tract_geoid"))
+    )
+    effective_geoid = (
+        ""
+        if (address_changed and not explicit_geoid_provided)
+        else normalize_geoid(str(updated_case.get("census_tract_geoid") or ""))
+    )
+
+    filing_desc = str(updated_case.get("tenant_description") or "").strip()
+    effective_narrative = narrative_text
+    if filing_desc and filing_desc.lower() not in effective_narrative.lower():
+        effective_narrative = f"{effective_narrative} {filing_desc}".strip()
     if not effective_narrative:
-        hazards_list = case.get("hazards") or ["No heat", "Mold", "Water leak"]
+        hazards_list = updated_case.get("hazards") or ["No heat", "Mold", "Water leak"]
         effective_narrative = ", ".join(str(h) for h in hazards_list)
     if effective_address and effective_address.lower() not in effective_narrative.lower():
         search_text = f"{effective_narrative} near {effective_address}"
     else:
         search_text = effective_narrative
-
-    client = _get_bq_client()
     sql = f"""
     WITH hits AS (
       SELECT
@@ -305,10 +469,19 @@ def find_hazards(
     )
 
     rows = [_row_to_dict(r) for r in client.query(sql, job_config=job_config).result()]
-    result = classify_311_candidates(rows, census_tract_geoid=effective_geoid)
+    result = classify_311_candidates(
+        rows,
+        census_tract_geoid=effective_geoid,
+        block_address=effective_address,
+    )
 
     if tool_context is not None and getattr(tool_context, "state", None) is not None:
-        updated_case = dict(case)
+        if not explicit_geoid_provided and result["corroborated"]:
+            top_match = result["corroborated"][0]
+            if top_match.get("census_tract_geoid"):
+                updated_case["census_tract_geoid"] = top_match["census_tract_geoid"]
+            if not block_address.strip() and not str(updated_case.get("address") or "").strip():
+                updated_case["address"] = str(top_match.get("block_address") or "")
         updated_case["open_habitability_corroborated"] = len(result["corroborated"]) > 0
         tool_context.state["case"] = updated_case
 

@@ -42,7 +42,9 @@ import {
   buildDemoHotspots,
   buildDemoMemo,
   buildDemoStatutes,
+  computeAmiFromIncome,
 } from "@/lib/demo-data";
+import { extractCasePatchFromChat } from "@/lib/chat-case-extractor";
 import {
   EquityAuditToolCard,
   FundsToolCard,
@@ -74,6 +76,7 @@ export function ConversationWorkspace({
   onSyncCaseFromAgent,
   onUploadExtracted,
   onVoiceCasePatch,
+  onChatCasePatch,
   onToolComplete,
   editedMarkdown,
   onChangeMarkdown,
@@ -92,6 +95,7 @@ export function ConversationWorkspace({
     sourceLabel: string
   ) => void;
   onVoiceCasePatch: (patch: Partial<CaseState>) => void;
+  onChatCasePatch?: (patch: Partial<CaseState>) => void;
   onToolComplete: (name: keyof BriefChecklistState, payload: unknown) => void;
   editedMarkdown: string;
   onChangeMarkdown: (val: string) => void;
@@ -376,7 +380,12 @@ export function ConversationWorkspace({
     );
   };
 
-  const runAdkWebSse = async (promptText: string, assistantId: string) => {
+  const runAdkWebSse = async (
+    promptText: string,
+    assistantId: string,
+    effectiveCase?: CaseState
+  ) => {
+    let latestCase = effectiveCase || caseState;
     const res = await fetch("/api/adk", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -385,7 +394,7 @@ export function ConversationWorkspace({
         sessionId,
         appName: adkAppName,
         agentUrl: adkUrl,
-        caseState,
+        caseState: latestCase,
       }),
     });
 
@@ -460,7 +469,8 @@ export function ConversationWorkspace({
           // Sync stateDelta from ADK session back to Case File if updated
           const nextCase = evt?.actions?.stateDelta?.case;
           if (nextCase && typeof nextCase === "object") {
-            onSyncCaseFromAgent({ ...caseState, ...nextCase });
+            latestCase = { ...latestCase, ...nextCase };
+            onSyncCaseFromAgent(latestCase);
           }
 
           setMessages((prev) =>
@@ -525,16 +535,30 @@ export function ConversationWorkspace({
         isStreaming: true,
       };
 
+      const effectiveHazards =
+        res.casePatch.hazards && res.casePatch.hazards.length > 0
+          ? Array.from(new Set([...(caseState.hazards || []), ...res.casePatch.hazards]))
+          : caseState.hazards;
+      const effectiveIncome = res.casePatch.annual_income ?? caseState.annual_income;
+      const effectiveHh = res.casePatch.household_size ?? caseState.household_size;
+      const effectiveCase: CaseState = {
+        ...caseState,
+        ...res.casePatch,
+        hazards: effectiveHazards,
+        ami_percent: computeAmiFromIncome(effectiveIncome, effectiveHh),
+        evidence_files: [...(caseState.evidence_files || []), ...res.exhibits],
+      };
+
       setMessages((prev) => [...prev, userMsg, assistantMsg]);
       setIsRunning(true);
       try {
         if (mode === "adk-web") {
-          await runAdkWebSse(prompt, assistantId);
+          await runAdkWebSse(prompt, assistantId, effectiveCase);
         } else {
-          await runDemoWorkflow(prompt, assistantId);
+          await runDemoWorkflow(prompt, assistantId, undefined, effectiveCase);
         }
       } catch {
-        await runDemoWorkflow(prompt, assistantId);
+        await runDemoWorkflow(prompt, assistantId, undefined, effectiveCase);
       } finally {
         setIsRunning(false);
       }
@@ -553,6 +577,25 @@ export function ConversationWorkspace({
     if (!text || isRunning) return;
     setInput("");
     setIsRunning(true);
+
+    let effectiveCase = voiceContext?.patchedCase || caseState;
+    if (!voiceContext) {
+      const chatPatch = extractCasePatchFromChat(text);
+      if (Object.keys(chatPatch).length > 0) {
+        const nextIncome = chatPatch.annual_income ?? caseState.annual_income;
+        const nextHh = chatPatch.household_size ?? caseState.household_size;
+        effectiveCase = {
+          ...caseState,
+          ...chatPatch,
+          hazards:
+            chatPatch.hazards && chatPatch.hazards.length > 0
+              ? chatPatch.hazards
+              : caseState.hazards,
+          ami_percent: computeAmiFromIncome(nextIncome, nextHh),
+        };
+        onChatCasePatch?.(chatPatch);
+      }
+    }
 
     const userMsg: ChatMessage = {
       id: `u-${Date.now()}`,
@@ -576,13 +619,13 @@ export function ConversationWorkspace({
 
     try {
       if (mode === "adk-web") {
-        await runAdkWebSse(text, assistantId);
+        await runAdkWebSse(text, assistantId, effectiveCase);
       } else {
         await runDemoWorkflow(
           text,
           assistantId,
           voiceContext?.meta.targetTools,
-          voiceContext?.patchedCase
+          effectiveCase
         );
       }
     } catch {
@@ -591,7 +634,7 @@ export function ConversationWorkspace({
         text,
         assistantId,
         voiceContext?.meta.targetTools,
-        voiceContext?.patchedCase
+        effectiveCase
       );
     } finally {
       setIsRunning(false);

@@ -74,10 +74,15 @@ a corroborated **Tenant Stabilization Brief**. You support internal coordinator 
 you do not provide formal legal advice.
 
 ### Core Tool Workflow
-1. **Full Intake Triage** (when the user describes a tenant crisis, hearing, or asks for a full intake):
+1. **Full Intake Triage** (when the user describes a tenant crisis, hearing, pastes a complaint/report, or asks to triage a filing):
    Call these tools in order so the UI streams inline evidence cards, maps, and completes the Stabilization Brief:
    - `find_hazards`: Semantic BigQuery `AI.EMBED + VECTOR_SEARCH` over 100-block 311 narratives with
      `Residential + Open` post-filtering (explaining excluded `DECOY-*` commercial/closed/no-violation hits).
+     IMPORTANT: When the user pastes a complaint, tenant report, or filing ID (`EVF-...`) in chat, pass
+     any newly mentioned details (`filing_record_id`, `block_address`, `census_tract_geoid`,
+     `extracted_hearing_date`, `extracted_household_size`, `extracted_annual_income`,
+     `extracted_monthly_rent`, `extracted_arrears_amount`) into `find_hazards` so the Live Case File
+     automatically updates via `state["case"]`.
    - `hotspots`: Interactive 100-block corridor map pairing open residential 311 clusters with pre-aggregated
      annual modeled eviction filings.
    - `match_statutes`: Applicable New York City & State habitability, rent-demand, and Spiegel Law defenses.
@@ -122,10 +127,22 @@ def build_instruction(ctx: ReadonlyContext) -> str:
 
     hazards = case.get("hazards") or []
     hazards_str = ", ".join(str(h) for h in hazards) if isinstance(hazards, list) else str(hazards)
+    evidence_files = case.get("evidence_files") or []
+    filing_id = case.get("filing_record_id")
+    tenant_desc = case.get("tenant_description")
+
+    extra_lines = ""
+    if filing_id:
+        extra_lines += f"- Court Filing Record ID: {filing_id} ({case.get('reporting_quarter', 'Docket')})\n"
+    if tenant_desc:
+        extra_lines += f"- Filing / Intake Statement: {tenant_desc}\n"
+    if evidence_files:
+        extra_lines += f"- Attached Unit Exhibits (PII scrubbed): {len(evidence_files)} file(s)\n"
 
     case_block = (
         "\n### Active Live Case File (`state[\"case\"]`)\n"
         f"- Intake Alias: {case.get('tenant_alias', 'Household Intake')}\n"
+        f"{extra_lines}"
         f"- 100-Block Address: {case.get('address', 'N/A')}\n"
         f"- Census Tract GEOID (11-char): {case.get('census_tract_geoid', 'N/A')}\n"
         f"- Hearing Date: {case.get('hearing_date', 'N/A')}\n"
@@ -154,7 +171,7 @@ if _mcp_toolset is not None:
 
 root_agent = Agent(
     model=MODEL_NAME,
-    name="nyc_stabilization_navigator",
+    name="navigator",
     description=(
         "New York City Track 1 legal-aid intake navigator using BigQuery Vector Search, "
         "decoy filtering, NY housing statutes, relief eligibility rules, hotspot mapping, "

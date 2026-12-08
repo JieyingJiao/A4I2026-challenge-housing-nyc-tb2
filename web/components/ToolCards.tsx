@@ -1032,6 +1032,11 @@ export function MemoToolCard({
           {/* Court Docket Strip */}
           <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-3 py-2 text-xs">
             <span className="font-bold text-[var(--text-primary)]">{caseState.tenant_alias}</span>
+            {caseState.filing_record_id && (
+              <span className="rounded bg-[var(--accent-soft)] px-1.5 py-0.5 font-mono text-[11px] font-bold text-[var(--accent-primary)]">
+                {caseState.filing_record_id}
+              </span>
+            )}
             <span className="text-[var(--text-muted)]">&middot;</span>
             <span className="text-[var(--text-secondary)]">{caseState.address}</span>
             <span className="rounded bg-[var(--surface-muted)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--text-secondary)]">
@@ -1047,6 +1052,11 @@ export function MemoToolCard({
             <span className="rounded-full bg-[var(--surface-muted)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--text-primary)]">
               ${caseState.arrears_amount.toLocaleString()} Arrears
             </span>
+            {caseState.evidence_files && caseState.evidence_files.length > 0 && (
+              <span className="rounded-full bg-sky-500/15 px-2 py-0.5 text-[11px] font-semibold text-sky-700 dark:text-sky-300">
+                {caseState.evidence_files.length} Exhibit(s) Attached
+              </span>
+            )}
           </div>
 
           {/* 2x2 Structured Brief Grid */}
