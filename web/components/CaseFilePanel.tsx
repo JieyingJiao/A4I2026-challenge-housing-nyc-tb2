@@ -246,40 +246,15 @@ export function CaseFilePanel({
       <div className="border-b border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-4 py-3">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--accent-primary)]">
+            <span className="block text-[11px] font-bold uppercase tracking-wider text-[var(--accent-primary)]">
               Court Docket Queue
             </span>
-            <h2 className="text-base font-bold text-[var(--text-primary)] truncate">
+            <h2 className="text-base font-bold leading-snug text-[var(--text-primary)]">
               Court Eviction Filings
             </h2>
-            <p
-              className="font-mono text-[10px] text-[var(--text-muted)] truncate"
-              title={datasetRef}
-            >
-              {datasetRef}
-            </p>
           </div>
 
-          <div className="flex items-center gap-1 shrink-0">
-            <span
-              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold border ${
-                dataSource === "bigquery"
-                  ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                  : dataSource === "local-fallback"
-                  ? "border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-300"
-                  : "border-[var(--border-subtle)] bg-[var(--surface-muted)] text-[var(--text-muted)]"
-              }`}
-            >
-              <Database className="h-2.5 w-2.5" />
-              {loadingFilings
-                ? "Loading..."
-                : dataSource === "bigquery"
-                ? `BigQuery Live · ${filings.length.toLocaleString()}`
-                : dataSource === "local-fallback"
-                ? `Offline Fallback · ${filings.length.toLocaleString()}`
-                : `${filings.length.toLocaleString()} filings`}
-            </span>
-
+          <div className="flex items-center gap-1 shrink-0 pt-0.5">
             <button
               type="button"
               aria-label="Refresh filings from BigQuery"
@@ -305,6 +280,34 @@ export function CaseFilePanel({
               )}
             </button>
           </div>
+        </div>
+
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+          <span
+            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold border shrink-0 ${
+              dataSource === "bigquery"
+                ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                : dataSource === "local-fallback"
+                ? "border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-300"
+                : "border-[var(--border-subtle)] bg-[var(--surface-muted)] text-[var(--text-muted)]"
+            }`}
+          >
+            <Database className="h-2.5 w-2.5" />
+            {loadingFilings
+              ? "Loading..."
+              : dataSource === "bigquery"
+              ? `BigQuery Live · ${filings.length.toLocaleString()}`
+              : dataSource === "local-fallback"
+              ? `Offline Fallback · ${filings.length.toLocaleString()}`
+              : `${filings.length.toLocaleString()} filings`}
+          </span>
+
+          <p
+            className="font-mono text-[10px] text-[var(--text-muted)] truncate min-w-0 flex-1"
+            title={datasetRef}
+          >
+            {datasetRef}
+          </p>
         </div>
 
         {/* Search & Filters */}
