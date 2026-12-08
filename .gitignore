@@ -13,9 +13,15 @@ env/
 *.json.key
 service-account*.json
 credentials.json
-.env
-.env.*
+.env*
 !.env.example
+!web/.env.example
+
+# Frontend build & dependencies
+node_modules/
+web/node_modules/
+web/.next/
+web/out/
 
 # OS
 .DS_Store
