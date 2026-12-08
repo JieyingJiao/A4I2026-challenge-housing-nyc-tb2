@@ -6,6 +6,46 @@ export type ThemeTemplateId =
 
 export type ConnectionMode = "adk-web" | "ag-ui" | "demo";
 
+export interface CourtEvictionFiling {
+  filing_record_id: string;
+  census_tract_geoid: string;
+  state_code: string;
+  metro_area: string;
+  county_name: string;
+  reporting_quarter: string;
+  nonpayment_filings_count: number;
+  holdover_or_no_fault_filings_count: number;
+  default_judgments_count: number;
+  median_claimed_arrears_usd: number;
+  data_provenance?: string;
+  tenant_description?: string;
+  hearing_date: string;
+  sample_block_address?: string | null;
+  open_311_count?: number;
+}
+
+export type EvidenceCategory = "photo" | "pdf" | "spreadsheet" | "document";
+
+export interface EvidenceExhibit {
+  id: string;
+  fileName: string;
+  mimeType: string;
+  category: EvidenceCategory;
+  sizeBytes: number;
+  uploadedAt: string;
+  extractedSummary: string;
+  detectedHazards: string[];
+  previewDataUrl?: string;
+  piiScrubbed?: boolean;
+}
+
+export interface DocketRowOption {
+  id: string;
+  label: string;
+  summary: string;
+  casePatch: Partial<CaseState>;
+}
+
 export interface CaseState {
   tenant_alias: string;
   address: string;
@@ -19,6 +59,13 @@ export interface CaseState {
   arrears_amount: number;
   hazards: string[];
   open_habitability_corroborated: boolean;
+  filing_record_id?: string;
+  tenant_description?: string;
+  reporting_quarter?: string;
+  nonpayment_filings_count?: number;
+  holdover_or_no_fault_filings_count?: number;
+  default_judgments_count?: number;
+  evidence_files?: EvidenceExhibit[];
 }
 
 export interface HazardRecord {
@@ -152,12 +199,23 @@ export interface ToolCallItem {
   result?: unknown;
 }
 
+export interface VoiceInstructionMeta {
+  transcript: string;
+  agentInstruction: string;
+  targetTools: string[];
+  modelUsed: string;
+  casePatchApplied: string[];
+  durationSec?: number;
+}
+
 export interface ChatMessage {
   id: string;
   role: "user" | "assistant";
   content: string;
   timestamp: string;
   toolCalls?: ToolCallItem[];
+  attachments?: EvidenceExhibit[];
+  voiceMeta?: VoiceInstructionMeta;
   isStreaming?: boolean;
 }
 

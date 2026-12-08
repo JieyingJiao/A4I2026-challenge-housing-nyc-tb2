@@ -12,6 +12,11 @@ import random
 from pathlib import Path
 import pandas as pd
 
+try:
+    from filings_hearing_date_simulation import simulate_hearing_date_for_record
+except ImportError:
+    from data_preparation.filings_hearing_date_simulation import simulate_hearing_date_for_record
+
 
 # ------------------------------------------------------------------------------
 # Narrative Components for Diverse and Realistic Tenant Statement Generation
@@ -138,6 +143,17 @@ def simulate_filings_descriptions(
 
     # Assign single standard column name
     df[column_name] = descriptions
+
+    # Keep simulated hearing_date in sync deterministically per filing_record_id
+    df["hearing_date"] = [
+        simulate_hearing_date_for_record(
+            filing_record_id=str(row["filing_record_id"]),
+            default_judgments_count=int(row.get("default_judgments_count", 0) or 0),
+            nonpayment_filings_count=int(row.get("nonpayment_filings_count", 0) or 0),
+            seed=seed,
+        )
+        for _, row in df.iterrows()
+    ]
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     df.to_parquet(output_path, index=False)

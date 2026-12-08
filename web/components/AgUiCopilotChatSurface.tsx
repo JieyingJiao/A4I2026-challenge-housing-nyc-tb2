@@ -1,7 +1,12 @@
 "use client";
 
 import React, { useEffect } from "react";
-import { CopilotKit, useCoAgent, useCopilotAction } from "@copilotkit/react-core";
+import {
+  CopilotKit,
+  useCoAgent,
+  useCopilotAction,
+  useCopilotChatInternal,
+} from "@copilotkit/react-core";
 import { CopilotChat } from "@copilotkit/react-ui";
 import "@copilotkit/react-ui/styles.css";
 import {
@@ -30,17 +35,35 @@ function CoAgentToolRenderers({
   onToolComplete,
   editedMarkdown,
   onChangeMarkdown,
+  queuedPrompt,
+  onClearQueuedPrompt,
 }: {
   caseState: CaseState;
   onSyncCaseFromAgent: (next: CaseState) => void;
   onToolComplete: (name: keyof BriefChecklistState, payload: unknown) => void;
   editedMarkdown: string;
   onChangeMarkdown: (val: string) => void;
+  queuedPrompt?: string | null;
+  onClearQueuedPrompt?: () => void;
 }) {
   const { state, setState } = useCoAgent<{ case: CaseState }>({
     name: "navigator",
     initialState: { case: caseState },
   });
+  const { sendMessage, isLoading } = useCopilotChatInternal();
+
+  // Forward voice instructions / checklist prompts into CopilotKit AG-UI chat
+  useEffect(() => {
+    if (queuedPrompt && !isLoading) {
+      onClearQueuedPrompt?.();
+      void sendMessage({
+        id: `prompt-${Date.now()}`,
+        role: "user",
+        content: queuedPrompt,
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queuedPrompt, isLoading]);
 
   // Push local Case File edits into CopilotKit shared agent state
   useEffect(() => {
@@ -144,12 +167,16 @@ export function AgUiCopilotChatSurface({
   onToolComplete,
   editedMarkdown,
   onChangeMarkdown,
+  queuedPrompt,
+  onClearQueuedPrompt,
 }: {
   caseState: CaseState;
   onSyncCaseFromAgent: (next: CaseState) => void;
   onToolComplete: (name: keyof BriefChecklistState, payload: unknown) => void;
   editedMarkdown: string;
   onChangeMarkdown: (val: string) => void;
+  queuedPrompt?: string | null;
+  onClearQueuedPrompt?: () => void;
 }) {
   return (
     <CopilotKit runtimeUrl="/api/copilotkit" agent="navigator">
@@ -159,6 +186,8 @@ export function AgUiCopilotChatSurface({
         onToolComplete={onToolComplete}
         editedMarkdown={editedMarkdown}
         onChangeMarkdown={onChangeMarkdown}
+        queuedPrompt={queuedPrompt}
+        onClearQueuedPrompt={onClearQueuedPrompt}
       />
       <div className="flex-1 overflow-hidden rounded-b-2xl">
         <CopilotChat

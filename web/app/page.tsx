@@ -15,9 +15,16 @@ import {
   BriefChecklistState,
   CaseState,
   ConnectionMode,
+  DocketRowOption,
+  EvidenceExhibit,
   ThemeTemplateId,
 } from "@/lib/types";
-import { INITIAL_CASE_STATE, buildDemoFunds } from "@/lib/demo-data";
+import {
+  INITIAL_CASE_STATE,
+  buildDemoFunds,
+  buildDemoMemo,
+  computeAmiFromIncome,
+} from "@/lib/demo-data";
 import { UI_THEME_TEMPLATES } from "@/lib/themes";
 import { CaseFilePanel } from "@/components/CaseFilePanel";
 import { ConversationWorkspace } from "@/components/ConversationWorkspace";
@@ -34,6 +41,8 @@ export default function NavigatorPage() {
   const [availableApps, setAvailableApps] = useState<string[]>([]);
 
   const [caseState, setCaseState] = useState<CaseState>(INITIAL_CASE_STATE);
+  const [docketRows, setDocketRows] = useState<DocketRowOption[]>([]);
+  const [activeDocketId, setActiveDocketId] = useState<string | null>(null);
   const [brief, setBrief] = useState<BriefChecklistState>({
     hazards: null,
     statutes: null,
@@ -105,11 +114,94 @@ export default function NavigatorPage() {
     setCaseState(next);
     toast.info(`Case updated (${changedFieldLabel}), re-checking fund eligibility…`);
 
+    if (changedFieldLabel.startsWith("Selected filing")) {
+      setEditedMarkdown("");
+      setBrief({
+        hazards: null,
+        statutes: null,
+        funds: buildDemoFunds(next),
+        equity: null,
+        gapsConfirmed: false,
+        hotspots: null,
+        memo: null,
+      });
+      return;
+    }
+
     // Immediately recompute fund eligibility in brief if funds were already evaluated
     setBrief((prev) => ({
       ...prev,
       funds: buildDemoFunds(next),
     }));
+  };
+
+  const applyCasePatch = (
+    patch: Partial<CaseState>,
+    newExhibits: EvidenceExhibit[],
+    sourceLabel: string
+  ) => {
+    setCaseState((prev) => {
+      const mergedHazards =
+        patch.hazards && patch.hazards.length > 0
+          ? Array.from(new Set([...(prev.hazards || []), ...patch.hazards]))
+          : prev.hazards;
+      const nextIncome = patch.annual_income ?? prev.annual_income;
+      const nextHousehold = patch.household_size ?? prev.household_size;
+
+      const updated: CaseState = {
+        ...prev,
+        ...patch,
+        hazards: mergedHazards,
+        ami_percent: computeAmiFromIncome(nextIncome, nextHousehold),
+        evidence_files: [...(prev.evidence_files || []), ...newExhibits],
+      };
+
+      setBrief((bPrev) => ({
+        ...bPrev,
+        funds: buildDemoFunds(updated),
+        memo: bPrev.memo ? buildDemoMemo(updated) : null,
+      }));
+
+      return updated;
+    });
+
+    const fieldCount = Object.keys(patch).length;
+    toast.success(
+      `Imported ${sourceLabel}: updated ${fieldCount} field(s) & attached ${newExhibits.length} exhibit(s) (PII scrubbed)`
+    );
+  };
+
+  const handleUploadExtracted = (
+    patch: Partial<CaseState>,
+    newExhibits: EvidenceExhibit[],
+    rows: DocketRowOption[],
+    sourceLabel: string
+  ) => {
+    if (rows.length > 0) {
+      setDocketRows(rows);
+      setActiveDocketId(rows[0].id);
+    }
+    applyCasePatch(patch, newExhibits, sourceLabel);
+  };
+
+  const handleSelectDocketRow = (row: DocketRowOption) => {
+    setActiveDocketId(row.id);
+    applyCasePatch(row.casePatch, [], row.label);
+  };
+
+  const handleRemoveExhibit = (exhibitId: string) => {
+    setCaseState((prev) => {
+      const updated: CaseState = {
+        ...prev,
+        evidence_files: (prev.evidence_files || []).filter((e) => e.id !== exhibitId),
+      };
+      setBrief((bPrev) => ({
+        ...bPrev,
+        memo: bPrev.memo ? buildDemoMemo(updated) : null,
+      }));
+      return updated;
+    });
+    toast.info(`Removed exhibit ${exhibitId}`);
   };
 
   const handleToolComplete = (
@@ -379,7 +471,13 @@ export default function NavigatorPage() {
           <div className="lg:col-span-3 flex flex-col">
             <CaseFilePanel
               caseState={caseState}
+              docketRows={docketRows}
+              activeDocketId={activeDocketId}
               onUpdateCase={handleUpdateCase}
+              onSendToChat={(prompt) => setQueuedPrompt(prompt)}
+              onUploadExtracted={handleUploadExtracted}
+              onSelectDocketRow={handleSelectDocketRow}
+              onRemoveExhibit={handleRemoveExhibit}
             />
           </div>
 
@@ -391,6 +489,10 @@ export default function NavigatorPage() {
               adkAppName={adkAppName}
               caseState={caseState}
               onSyncCaseFromAgent={(next) => setCaseState(next)}
+              onUploadExtracted={handleUploadExtracted}
+              onVoiceCasePatch={(patch) =>
+                applyCasePatch(patch, [], "Gemini 3.8 Live Voice Command")
+              }
               onToolComplete={handleToolComplete}
               editedMarkdown={editedMarkdown}
               onChangeMarkdown={setEditedMarkdown}

@@ -1,5 +1,6 @@
 import {
   CaseState,
+  CourtEvictionFiling,
   DraftMemoResult,
   EquityAuditResult,
   FindHazardsResult,
@@ -21,6 +22,7 @@ export const INITIAL_CASE_STATE: CaseState = {
   arrears_amount: 3900,
   hazards: ["No heat / stone-cold radiators", "Ceiling leak near breaker box", "Mold"],
   open_habitability_corroborated: true,
+  evidence_files: [],
 };
 
 function getNextMondayISO(): string {
@@ -38,6 +40,98 @@ export function computeAmiFromIncome(income: number, householdSize: number): num
   const multiplier = 0.7 + Math.min(Math.max(householdSize, 1), 8) * 0.1;
   const areaMedian = baseForOne * multiplier;
   return Math.max(5, Math.min(150, Math.round((income / areaMedian) * 100)));
+}
+
+export function extractHazardsFromDescription(desc?: string): string[] {
+  if (!desc) return [];
+  const lower = desc.toLowerCase();
+  const detected: string[] = [];
+
+  if (lower.includes("no heat") || lower.includes("freezing")) {
+    detected.push("No heat in freezing temperatures");
+  }
+  if (lower.includes("water leaking through the ceiling")) {
+    detected.push("Ceiling water leak");
+  }
+  if (lower.includes("black mold")) {
+    detected.push("Severe black mold");
+  }
+  if (lower.includes("rodent and pest")) {
+    detected.push("Rodent & pest infestation");
+  }
+  if (lower.includes("raw sewage") || lower.includes("plumbing backed up")) {
+    detected.push("Plumbing & raw sewage backup");
+  }
+  if (lower.includes("broken windows") || lower.includes("peeling lead paint")) {
+    detected.push("Broken windows & peeling lead paint");
+  }
+  if (lower.includes("hot water outages") || lower.includes("exposed electrical wiring")) {
+    detected.push("Hot water outages & exposed wiring");
+  }
+  if (lower.includes("broken radiator valve") || lower.includes("water damage")) {
+    detected.push("Broken radiator valve & water damage");
+  }
+
+  return detected;
+}
+
+function hashFilingId(id: string): number {
+  let hash = 0;
+  for (let i = 0; i < id.length; i++) {
+    hash = (hash * 31 + id.charCodeAt(i)) >>> 0;
+  }
+  return hash;
+}
+
+export function filingToCaseState(filing: CourtEvictionFiling): CaseState {
+  const geoid = String(filing.census_tract_geoid || "").padStart(11, "0");
+  const arrears = Math.round(Number(filing.median_claimed_arrears_usd) || 2500);
+  const monthlyRent = Math.max(950, Math.min(3600, Math.round(arrears / 2.2)));
+
+  const descLower = (filing.tenant_description || "").toLowerCase();
+  const h = hashFilingId(filing.filing_record_id || geoid);
+  const mentionsFamily =
+    descLower.includes("family") ||
+    descLower.includes("child") ||
+    descLower.includes("spouse");
+  const householdSize = mentionsFamily ? 3 + (h % 3) : 2 + (h % 4); // 3-5 or 2-5
+
+  // Target realistic ~28%-75% AMI range deterministically per filing
+  const targetAmiPct = 28 + (h % 48); // 28..75
+  const baseForOne = 108700;
+  const multiplier = 0.7 + Math.min(Math.max(householdSize, 1), 8) * 0.1;
+  const areaMedian = baseForOne * multiplier;
+  const annualIncome = Math.round(((targetAmiPct / 100) * areaMedian) / 500) * 500;
+  const amiPercent = computeAmiFromIncome(annualIncome, householdSize);
+
+  const hazards = extractHazardsFromDescription(filing.tenant_description);
+  const countyLabel = filing.county_name || filing.metro_area;
+  const address =
+    filing.sample_block_address ||
+    `100 Block Corridor (Tract ${geoid}), ${countyLabel}, ${filing.state_code}`;
+
+  return {
+    tenant_alias: `Filing ${filing.filing_record_id} (${countyLabel})`,
+    address,
+    metro: `${filing.metro_area}, ${filing.state_code}`,
+    census_tract_geoid: geoid,
+    hearing_date: filing.hearing_date || getNextMondayISO(),
+    household_size: householdSize,
+    annual_income: annualIncome,
+    ami_percent: amiPercent,
+    monthly_rent: monthlyRent,
+    arrears_amount: arrears,
+    hazards,
+    open_habitability_corroborated: hazards.length > 0,
+    filing_record_id: filing.filing_record_id,
+    tenant_description: filing.tenant_description,
+    reporting_quarter: filing.reporting_quarter,
+    nonpayment_filings_count: Number(filing.nonpayment_filings_count || 0),
+    holdover_or_no_fault_filings_count: Number(
+      filing.holdover_or_no_fault_filings_count || 0
+    ),
+    default_judgments_count: Number(filing.default_judgments_count || 0),
+  };
 }
 
 export function buildDemoHazards(caseState: CaseState): FindHazardsResult {
@@ -318,6 +412,14 @@ export function buildDemoHotspots(caseState: CaseState): HotspotsResult {
 export function buildDemoMemo(caseState: CaseState): DraftMemoResult {
   const funds = buildDemoFunds(caseState).funds.filter((f) => f.eligible);
   const topFund = funds[0]?.program_name ?? "Bronx Right-to-Counsel Arrears Bridge Fund";
+  const exhibits = caseState.evidence_files || [];
+  const exhibitSummaryLine =
+    exhibits.length > 0
+      ? `\n\nATTACHED UNIT-LEVEL EXHIBITS (${exhibits.length}): ` +
+        exhibits
+          .map((ex) => `${ex.id} [${ex.category.toUpperCase()} — ${ex.fileName}]: ${ex.extractedSummary}`)
+          .join(" | ")
+      : "";
 
   const sections = {
     case_overview: `Intake Alias: ${caseState.tenant_alias}\nCorridor: ${caseState.address} (Tract GEOID ${caseState.census_tract_geoid})\nScheduled Nonpayment Hearing: ${caseState.hearing_date}\nHousehold: ${caseState.household_size} members | Annual Income: $${caseState.annual_income.toLocaleString()} (${caseState.ami_percent}% AMI) | Arrears: $${caseState.arrears_amount.toLocaleString()}`,
@@ -330,14 +432,22 @@ export function buildDemoMemo(caseState: CaseState): DraftMemoResult {
         ? `Household qualifies for ${funds.length} program(s), led by ${topFund}. Submit expedited 72-hour court-docket verification packet today to pause warrant issuance.`
         : `At ${caseState.ami_percent}% AMI, household exceeds emergency grant caps; prioritize RPAPL § 755 rent-escrow stay and statutory abatement defense.`,
     equity_and_evidentiary_caveats:
-      "EVIDENTIARY BOUNDARY: 100-block 311 complaints corroborate neighborhood/building conditions, NOT unit-level interior defects or lease privity. Quarterly tract eviction counts (418/yr) are modeled from county court & ACS baselines (pre-aggregated across 4 quarters without fan-out) and are NOT individual court dockets. Collect signed lease, rent ledger, indoor thermometer photos, and breaker-box video prior to Monday 9:00 AM.",
+      "EVIDENTIARY BOUNDARY: 100-block 311 complaints corroborate neighborhood/building conditions, NOT unit-level interior defects or lease privity. Quarterly tract eviction counts (418/yr) are modeled from county court & ACS baselines (pre-aggregated across 4 quarters without fan-out) and are NOT individual court dockets. Collect signed lease, rent ledger, indoor thermometer photos, and breaker-box video prior to Monday 9:00 AM." +
+      exhibitSummaryLine,
     recommended_next_steps:
       "1. File Answer asserting NY RPL § 235-b breach of warranty of habitability & request HPD court-ordered inspection.\n2. Submit expedited intake referral to " +
       topFund +
-      " attaching NYC-311-948210 & NYC-311-949884.\n3. Have tenant log indoor temperatures twice daily and photograph water intrusion near kitchen fuse box.",
+      " attaching NYC-311-948210 & NYC-311-949884" +
+      (exhibits.length > 0 ? ` plus unit exhibit(s) ${exhibits.map((e) => e.id).join(", ")}.` : ".") +
+      "\n3. Have tenant log indoor temperatures twice daily and photograph water intrusion near kitchen fuse box.",
   };
 
-  const full_markdown = `# TENANT STABILIZATION BRIEF & LEGAL-AID INTAKE MEMO\n\n## 1. Case Overview\n${sections.case_overview}\n\n## 2. Corroborated 100-Block Habitability Evidence\n${sections.corroborated_hazards}\n\n## 3. Applicable Statutory Protections\n${sections.statutory_defenses}\n\n## 4. Emergency Stabilization Fund Match\n${sections.relief_program_fit}\n\n## 5. Evidentiary Boundary & Data Provenance Caveats\n${sections.equity_and_evidentiary_caveats}\n\n## 6. Pre-Hearing Action Plan\n${sections.recommended_next_steps}`;
+  const full_markdown =
+    `# TENANT STABILIZATION BRIEF & LEGAL-AID INTAKE MEMO\n\n## 1. Case Overview\n${sections.case_overview}\n\n## 2. Corroborated 100-Block Habitability Evidence\n${sections.corroborated_hazards}\n\n## 3. Applicable Statutory Protections\n${sections.statutory_defenses}\n\n## 4. Emergency Stabilization Fund Match\n${sections.relief_program_fit}\n\n## 5. Evidentiary Boundary & Data Provenance Caveats\n${sections.equity_and_evidentiary_caveats}\n\n## 6. Pre-Hearing Action Plan\n${sections.recommended_next_steps}` +
+    (exhibits.length > 0
+      ? `\n\n## 7. Attached Unit-Level Exhibits (${exhibits.length})\n` +
+        exhibits.map((e) => `- **${e.id}** (${e.fileName}): ${e.extractedSummary}`).join("\n")
+      : "");
 
   return {
     memo_title: "Tenant Stabilization Intake & Corroboration Memo",

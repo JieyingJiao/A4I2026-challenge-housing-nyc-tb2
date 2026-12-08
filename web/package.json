@@ -13,6 +13,7 @@
     "@copilotkit/react-core": "^1.91.0",
     "@copilotkit/react-ui": "^1.91.0",
     "@copilotkit/runtime": "^1.91.0",
+    "@google-cloud/bigquery": "^9.7.0",
     "@react-pdf/renderer": "^4.9.2",
     "@types/leaflet": "^1.9.23",
     "clsx": "^2.1.1",
@@ -24,13 +25,16 @@
     "react-leaflet": "^5.0.0",
     "recharts": "^3.11.3",
     "sonner": "^2.0.8",
-    "tailwind-merge": "^3.7.3"
+    "tailwind-merge": "^3.7.3",
+    "ws": "^8.23.1",
+    "xlsx": "^0.18.5"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/ws": "^8.18.2",
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
     "tailwindcss": "4.3.3",
