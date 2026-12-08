@@ -1,3 +1,5 @@
+![Tenant Stabilization Navigator](docs/banner.png)
+
 # Tenant Stabilization Navigator — Affordable Housing & Eviction Prevention
 
 **Google Cloud · Agents for Impact 2026 · Challenge 02 (New York City Corridor)**
@@ -5,6 +7,7 @@
 > **Live Web App (Cloud Run):** https://housing-navigator-web-599417930963.us-central1.run.app  
 > **Backend Agent Service (Cloud Run):** https://housing-navigator-agent-599417930963.us-central1.run.app/  
 > **Deep-Dive Docs:** [`web/README.md`](web/README.md) (UI & Local Setup) · [`docs/TEAM_CONTEXT.md`](docs/TEAM_CONTEXT.md) (Role Playbook) · [`docs/tool-contract.md`](docs/tool-contract.md) (Frontend/Backend Contract)
+> **Pitch Deck:** https://docs.google.com/presentation/d/115qzj0-9P8HSDaBI6KKbvBYso7NXHA7b41sqswhSE44/edit?usp=sharing
 
 ---
 
@@ -74,7 +77,7 @@ flowchart LR
 ## 3. Process We Followed (End-to-End Engineering Workflow)
 
 1. **Data Preparation & Vectorization (`data_preparation/`, `notebooks/`, `scripts/`):**
-   - Loaded and validated the 5 starter tables for **New York City** (11-character string `census_tract_geoid`, native BigQuery `GEOGRAPHY`, PII-scrubbed 100-block 311 narratives).
+   - Loaded and validated the 5 starter tables (11-character string `census_tract_geoid`, native BigQuery `GEOGRAPHY`, PII-scrubbed 100-block 311 narratives).
    - Enriched modeled court filings with simulated first-person tenant statements (`filings_description_simulation.py`) and hearing dates (`filings_hearing_date_simulation.py`).
    - Materialized BigQuery embeddings (`vectorization.py`, `AI.EMBED` via `us.a4i-vertex`) across 4 tables in `a4i_housing_embedding`: `complaints_embedded`, `statutes_embedded`, `relief_bulletins_embedded`, and `court_eviction_filings_embedded`.
 2. **Multi-Agent ADK Backend (`agent/`, `server.py`):**
