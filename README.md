@@ -9,6 +9,7 @@
 - **Live Frontend (Cloud Run):** https://housing-navigator-web-599417930963.us-central1.run.app
 - **Backend API (Cloud Run):** *(Pending Agent lane deployment — wire via `AGENT_URL`)*
 - **UI Feature Tour & Local Setup:** [`web/README.md`](web/README.md) — walkthrough of the 3-pane intake UI, 4 live theme templates, inline tool cards, PDF brief export, and how to connect `adk web` or `server.py`
+- **Team Role Playbook (Data, Agent, Deploy & Story Lanes):** [`docs/TEAM_CONTEXT.md`](docs/TEAM_CONTEXT.md) — role-by-role next steps, ready-to-paste Antigravity prompts, BigQuery `a4i_housing_embedding` SQL wiring, and Cloud Run connection commands
 - **Frontend / Backend Contract:** [`docs/tool-contract.md`](docs/tool-contract.md) & [`docs/backend-requests.md`](docs/backend-requests.md) — exact tool names (`find_hazards`, `match_statutes`, `match_fund`, `equity_audit`, `hotspots`, `draft_memo`) and `state["case"]` keys
 
 ---

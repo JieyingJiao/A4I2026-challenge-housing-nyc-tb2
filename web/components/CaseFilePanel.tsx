@@ -18,8 +18,14 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { CaseState, CourtEvictionFiling } from "@/lib/types";
+import {
+  CaseState,
+  CourtEvictionFiling,
+  DocketRowOption,
+  EvidenceExhibit,
+} from "@/lib/types";
 import { computeAmiFromIncome, filingToCaseState } from "@/lib/demo-data";
+import { CaseIntakeUploader } from "./CaseIntakeUploader";
 
 const PAGE_SIZE = 60;
 
@@ -52,12 +58,27 @@ function getHearingBadgeInfo(hearingDate: string): {
 
 export function CaseFilePanel({
   caseState,
+  docketRows,
+  activeDocketId,
   onUpdateCase,
   onSendToChat,
+  onUploadExtracted,
+  onSelectDocketRow,
+  onRemoveExhibit,
 }: {
   caseState: CaseState;
+  docketRows: DocketRowOption[];
+  activeDocketId: string | null;
   onUpdateCase: (next: CaseState, changedFieldLabel: string) => void;
   onSendToChat?: (prompt: string) => void;
+  onUploadExtracted?: (
+    patch: Partial<CaseState>,
+    newExhibits: EvidenceExhibit[],
+    docketRows: DocketRowOption[],
+    sourceLabel: string
+  ) => void;
+  onSelectDocketRow?: (row: DocketRowOption) => void;
+  onRemoveExhibit?: (id: string) => void;
 }) {
   const [filings, setFilings] = useState<CourtEvictionFiling[]>([]);
   const [loadingFilings, setLoadingFilings] = useState(true);
@@ -74,7 +95,15 @@ export function CaseFilePanel({
   const [urgentOnly, setUrgentOnly] = useState(false);
   const [listExpanded, setListExpanded] = useState(false);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [nowMs] = useState(() => Date.now());
+  const [filterKey, setFilterKey] = useState("");
   const [newHazard, setNewHazard] = useState("");
+
+  const currentFilterKey = `${searchQuery}|${selectedMetro}|${urgentOnly}|${filings.length}`;
+  if (filterKey !== currentFilterKey) {
+    setFilterKey(currentFilterKey);
+    setVisibleCount(PAGE_SIZE);
+  }
 
   const fetchFilings = useCallback(async (forceRefresh = false) => {
     setLoadingFilings(true);
@@ -103,8 +132,37 @@ export function CaseFilePanel({
   }, []);
 
   useEffect(() => {
-    void fetchFilings(false);
-  }, [fetchFilings]);
+    let ignore = false;
+    const load = async () => {
+      try {
+        const res = await fetch("/api/filings?limit=2000", { cache: "no-store" });
+        const data = (await res.json()) as FilingsApiResponse;
+        if (ignore) return;
+        if (!res.ok || !data.ok) {
+          throw new Error(data.error || `Failed to load filings (${res.status})`);
+        }
+        setFilings(data.filings || []);
+        setDataSource(data.source || "bigquery");
+        if (data.dataset) {
+          setDatasetRef(data.dataset);
+        }
+      } catch (err) {
+        if (!ignore) {
+          setLoadError(
+            err instanceof Error ? err.message : "Failed to fetch court filings"
+          );
+        }
+      } finally {
+        if (!ignore) {
+          setLoadingFilings(false);
+        }
+      }
+    };
+    void load();
+    return () => {
+      ignore = true;
+    };
+  }, []);
 
   const metroCounts = useMemo(() => {
     const counts = new Map<string, number>();
@@ -117,7 +175,6 @@ export function CaseFilePanel({
 
   const filteredFilings = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
-    const nowMs = Date.now();
 
     return filings.filter((f) => {
       if (selectedMetro !== "All" && f.metro_area !== selectedMetro) {
@@ -145,12 +202,7 @@ export function CaseFilePanel({
 
       return true;
     });
-  }, [filings, searchQuery, selectedMetro, urgentOnly]);
-
-  // Reset progressive render window when filters change
-  useEffect(() => {
-    setVisibleCount(PAGE_SIZE);
-  }, [searchQuery, selectedMetro, urgentOnly, filings]);
+  }, [filings, searchQuery, selectedMetro, urgentOnly, nowMs]);
 
   const visibleFilings = useMemo(
     () => filteredFilings.slice(0, visibleCount),
@@ -477,6 +529,17 @@ export function CaseFilePanel({
       </div>
 
       <div className="flex-1 space-y-3.5 overflow-y-auto p-4 text-sm">
+        {onUploadExtracted && onSelectDocketRow && onRemoveExhibit && (
+          <CaseIntakeUploader
+            exhibits={caseState.evidence_files || []}
+            docketRows={docketRows}
+            activeDocketId={activeDocketId}
+            onUploadExtracted={onUploadExtracted}
+            onSelectDocketRow={onSelectDocketRow}
+            onRemoveExhibit={onRemoveExhibit}
+          />
+        )}
+
         {/* Selected Filing Context & Narrative */}
         {caseState.filing_record_id && (
           <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-3 space-y-2">

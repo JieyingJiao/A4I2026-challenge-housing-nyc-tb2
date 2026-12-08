@@ -1,7 +1,15 @@
 "use client";
 
 import React, { useState } from "react";
-import { Document, Page, Text, View, StyleSheet, pdf } from "@react-pdf/renderer";
+import {
+  Document,
+  Image as PdfImage,
+  Page,
+  StyleSheet,
+  Text,
+  View,
+  pdf,
+} from "@react-pdf/renderer";
 import { Download, FileCheck2, Loader2 } from "lucide-react";
 import { CaseState, DraftMemoResult } from "@/lib/types";
 
@@ -67,6 +75,30 @@ const pdfStyles = StyleSheet.create({
   bodyText: {
     fontSize: 9.5,
     color: "#1e293b",
+  },
+  exhibitCard: {
+    borderWidth: 1,
+    borderColor: "#cbd5e1",
+    borderRadius: 4,
+    padding: 6,
+    marginBottom: 6,
+    flexDirection: "row",
+    gap: 8,
+  },
+  exhibitThumb: {
+    width: 72,
+    height: 54,
+    objectFit: "cover",
+    borderRadius: 3,
+  },
+  exhibitInfo: {
+    flex: 1,
+  },
+  exhibitTitle: {
+    fontSize: 9,
+    fontFamily: "Helvetica-Bold",
+    color: "#0f172a",
+    marginBottom: 2,
   },
   footer: {
     position: "absolute",
@@ -144,6 +176,27 @@ function StabilizationBriefPDF({
           <View style={pdfStyles.section}>
             <Text style={pdfStyles.sectionHeading}>Paralegal Edited Notes</Text>
             <Text style={pdfStyles.bodyText}>{customMarkdown.slice(0, 900)}</Text>
+          </View>
+        ) : null}
+
+        {caseState.evidence_files && caseState.evidence_files.length > 0 ? (
+          <View style={pdfStyles.section}>
+            <Text style={pdfStyles.sectionHeading}>
+              7. Attached Unit-Level Evidence Exhibits ({caseState.evidence_files.length})
+            </Text>
+            {caseState.evidence_files.map((ex) => (
+              <View key={ex.id} style={pdfStyles.exhibitCard} wrap={false}>
+                {ex.previewDataUrl ? (
+                  <PdfImage src={ex.previewDataUrl} style={pdfStyles.exhibitThumb} />
+                ) : null}
+                <View style={pdfStyles.exhibitInfo}>
+                  <Text style={pdfStyles.exhibitTitle}>
+                    {ex.id} · {ex.fileName} ({ex.category.toUpperCase()})
+                  </Text>
+                  <Text style={pdfStyles.bodyText}>{ex.extractedSummary}</Text>
+                </View>
+              </View>
+            ))}
           </View>
         ) : null}
 

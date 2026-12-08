@@ -24,6 +24,28 @@ export interface CourtEvictionFiling {
   open_311_count?: number;
 }
 
+export type EvidenceCategory = "photo" | "pdf" | "spreadsheet" | "document";
+
+export interface EvidenceExhibit {
+  id: string;
+  fileName: string;
+  mimeType: string;
+  category: EvidenceCategory;
+  sizeBytes: number;
+  uploadedAt: string;
+  extractedSummary: string;
+  detectedHazards: string[];
+  previewDataUrl?: string;
+  piiScrubbed?: boolean;
+}
+
+export interface DocketRowOption {
+  id: string;
+  label: string;
+  summary: string;
+  casePatch: Partial<CaseState>;
+}
+
 export interface CaseState {
   tenant_alias: string;
   address: string;
@@ -43,6 +65,7 @@ export interface CaseState {
   nonpayment_filings_count?: number;
   holdover_or_no_fault_filings_count?: number;
   default_judgments_count?: number;
+  evidence_files?: EvidenceExhibit[];
 }
 
 export interface HazardRecord {
@@ -182,6 +205,7 @@ export interface ChatMessage {
   content: string;
   timestamp: string;
   toolCalls?: ToolCallItem[];
+  attachments?: EvidenceExhibit[];
   isStreaming?: boolean;
 }
 

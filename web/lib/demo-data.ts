@@ -22,6 +22,7 @@ export const INITIAL_CASE_STATE: CaseState = {
   arrears_amount: 3900,
   hazards: ["No heat / stone-cold radiators", "Ceiling leak near breaker box", "Mold"],
   open_habitability_corroborated: true,
+  evidence_files: [],
 };
 
 function getNextMondayISO(): string {
@@ -411,6 +412,14 @@ export function buildDemoHotspots(caseState: CaseState): HotspotsResult {
 export function buildDemoMemo(caseState: CaseState): DraftMemoResult {
   const funds = buildDemoFunds(caseState).funds.filter((f) => f.eligible);
   const topFund = funds[0]?.program_name ?? "Bronx Right-to-Counsel Arrears Bridge Fund";
+  const exhibits = caseState.evidence_files || [];
+  const exhibitSummaryLine =
+    exhibits.length > 0
+      ? `\n\nATTACHED UNIT-LEVEL EXHIBITS (${exhibits.length}): ` +
+        exhibits
+          .map((ex) => `${ex.id} [${ex.category.toUpperCase()} — ${ex.fileName}]: ${ex.extractedSummary}`)
+          .join(" | ")
+      : "";
 
   const sections = {
     case_overview: `Intake Alias: ${caseState.tenant_alias}\nCorridor: ${caseState.address} (Tract GEOID ${caseState.census_tract_geoid})\nScheduled Nonpayment Hearing: ${caseState.hearing_date}\nHousehold: ${caseState.household_size} members | Annual Income: $${caseState.annual_income.toLocaleString()} (${caseState.ami_percent}% AMI) | Arrears: $${caseState.arrears_amount.toLocaleString()}`,
@@ -423,14 +432,22 @@ export function buildDemoMemo(caseState: CaseState): DraftMemoResult {
         ? `Household qualifies for ${funds.length} program(s), led by ${topFund}. Submit expedited 72-hour court-docket verification packet today to pause warrant issuance.`
         : `At ${caseState.ami_percent}% AMI, household exceeds emergency grant caps; prioritize RPAPL § 755 rent-escrow stay and statutory abatement defense.`,
     equity_and_evidentiary_caveats:
-      "EVIDENTIARY BOUNDARY: 100-block 311 complaints corroborate neighborhood/building conditions, NOT unit-level interior defects or lease privity. Quarterly tract eviction counts (418/yr) are modeled from county court & ACS baselines (pre-aggregated across 4 quarters without fan-out) and are NOT individual court dockets. Collect signed lease, rent ledger, indoor thermometer photos, and breaker-box video prior to Monday 9:00 AM.",
+      "EVIDENTIARY BOUNDARY: 100-block 311 complaints corroborate neighborhood/building conditions, NOT unit-level interior defects or lease privity. Quarterly tract eviction counts (418/yr) are modeled from county court & ACS baselines (pre-aggregated across 4 quarters without fan-out) and are NOT individual court dockets. Collect signed lease, rent ledger, indoor thermometer photos, and breaker-box video prior to Monday 9:00 AM." +
+      exhibitSummaryLine,
     recommended_next_steps:
       "1. File Answer asserting NY RPL § 235-b breach of warranty of habitability & request HPD court-ordered inspection.\n2. Submit expedited intake referral to " +
       topFund +
-      " attaching NYC-311-948210 & NYC-311-949884.\n3. Have tenant log indoor temperatures twice daily and photograph water intrusion near kitchen fuse box.",
+      " attaching NYC-311-948210 & NYC-311-949884" +
+      (exhibits.length > 0 ? ` plus unit exhibit(s) ${exhibits.map((e) => e.id).join(", ")}.` : ".") +
+      "\n3. Have tenant log indoor temperatures twice daily and photograph water intrusion near kitchen fuse box.",
   };
 
-  const full_markdown = `# TENANT STABILIZATION BRIEF & LEGAL-AID INTAKE MEMO\n\n## 1. Case Overview\n${sections.case_overview}\n\n## 2. Corroborated 100-Block Habitability Evidence\n${sections.corroborated_hazards}\n\n## 3. Applicable Statutory Protections\n${sections.statutory_defenses}\n\n## 4. Emergency Stabilization Fund Match\n${sections.relief_program_fit}\n\n## 5. Evidentiary Boundary & Data Provenance Caveats\n${sections.equity_and_evidentiary_caveats}\n\n## 6. Pre-Hearing Action Plan\n${sections.recommended_next_steps}`;
+  const full_markdown =
+    `# TENANT STABILIZATION BRIEF & LEGAL-AID INTAKE MEMO\n\n## 1. Case Overview\n${sections.case_overview}\n\n## 2. Corroborated 100-Block Habitability Evidence\n${sections.corroborated_hazards}\n\n## 3. Applicable Statutory Protections\n${sections.statutory_defenses}\n\n## 4. Emergency Stabilization Fund Match\n${sections.relief_program_fit}\n\n## 5. Evidentiary Boundary & Data Provenance Caveats\n${sections.equity_and_evidentiary_caveats}\n\n## 6. Pre-Hearing Action Plan\n${sections.recommended_next_steps}` +
+    (exhibits.length > 0
+      ? `\n\n## 7. Attached Unit-Level Exhibits (${exhibits.length})\n` +
+        exhibits.map((e) => `- **${e.id}** (${e.fileName}): ${e.extractedSummary}`).join("\n")
+      : "");
 
   return {
     memo_title: "Tenant Stabilization Intake & Corroboration Memo",
