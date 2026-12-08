@@ -41,8 +41,10 @@ export default function NavigatorPage() {
   const [availableApps, setAvailableApps] = useState<string[]>([]);
 
   const [caseState, setCaseState] = useState<CaseState>(INITIAL_CASE_STATE);
-  const [docketRows, setDocketRows] = useState<DocketRowOption[]>([]);
-  const [activeDocketId, setActiveDocketId] = useState<string | null>(null);
+  const [draftCasePrompt, setDraftCasePrompt] = useState<{
+    id: number;
+    text: string;
+  } | null>(null);
   const [brief, setBrief] = useState<BriefChecklistState>({
     hazards: null,
     statutes: null,
@@ -123,6 +125,20 @@ export default function NavigatorPage() {
         hotspots: null,
         memo: null,
       });
+
+      const hazardList =
+        next.hazards.length > 0 ? next.hazards.join(", ") : "reported habitability hazards";
+      const draftText = `Triage & enrich filing ${next.filing_record_id || ""} at ${
+        next.address
+      } (Tract GEOID ${next.census_tract_geoid}, Hearing: ${
+        next.hearing_date
+      }, Arrears: $${next.arrears_amount.toLocaleString()}, Household: ${
+        next.household_size
+      } at ${next.ami_percent}% AMI, Hazards: ${hazardList}).${
+        next.tenant_description ? ` Tenant statement: "${next.tenant_description}"` : ""
+      } Corroborate open 311 hazards, match NY habitability statutes & emergency relief funds, and draft the stabilization brief.`;
+
+      setDraftCasePrompt({ id: Date.now(), text: draftText });
       return;
     }
 
@@ -172,34 +188,10 @@ export default function NavigatorPage() {
   const handleUploadExtracted = (
     patch: Partial<CaseState>,
     newExhibits: EvidenceExhibit[],
-    rows: DocketRowOption[],
+    _rows: DocketRowOption[],
     sourceLabel: string
   ) => {
-    if (rows.length > 0) {
-      setDocketRows(rows);
-      setActiveDocketId(rows[0].id);
-    }
     applyCasePatch(patch, newExhibits, sourceLabel);
-  };
-
-  const handleSelectDocketRow = (row: DocketRowOption) => {
-    setActiveDocketId(row.id);
-    applyCasePatch(row.casePatch, [], row.label);
-  };
-
-  const handleRemoveExhibit = (exhibitId: string) => {
-    setCaseState((prev) => {
-      const updated: CaseState = {
-        ...prev,
-        evidence_files: (prev.evidence_files || []).filter((e) => e.id !== exhibitId),
-      };
-      setBrief((bPrev) => ({
-        ...bPrev,
-        memo: bPrev.memo ? buildDemoMemo(updated) : null,
-      }));
-      return updated;
-    });
-    toast.info(`Removed exhibit ${exhibitId}`);
   };
 
   const handleToolComplete = (
@@ -465,27 +457,22 @@ export default function NavigatorPage() {
       {/* Main Three-Column Desktop Workspace (AGENTS.md §5.3) */}
       <main className="mx-auto w-full max-w-[1680px] flex-1 p-4 lg:p-5">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-5 items-stretch">
-          {/* Left Column: Live Case File (3 cols) */}
+          {/* Left Column: Court Eviction Filings & Case Location (3 cols) */}
           <div className="lg:col-span-3 flex flex-col">
             <CaseFilePanel
               caseState={caseState}
-              docketRows={docketRows}
-              activeDocketId={activeDocketId}
               onUpdateCase={handleUpdateCase}
-              onSendToChat={(prompt) => setQueuedPrompt(prompt)}
-              onUploadExtracted={handleUploadExtracted}
-              onSelectDocketRow={handleSelectDocketRow}
-              onRemoveExhibit={handleRemoveExhibit}
             />
           </div>
 
-          {/* Center Column: Working Intake Conversation with Inline Tool Cards (6 cols) */}
+          {/* Center Column: Working Intake Conversation with Selected Case Banner & Tool Cards (6 cols) */}
           <div className="lg:col-span-6 flex flex-col">
             <ConversationWorkspace
               mode={mode}
               adkUrl={adkUrl}
               adkAppName={adkAppName}
               caseState={caseState}
+              draftCasePrompt={draftCasePrompt}
               onSyncCaseFromAgent={(next) => setCaseState(next)}
               onUploadExtracted={handleUploadExtracted}
               onVoiceCasePatch={(patch) =>

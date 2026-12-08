@@ -4,10 +4,15 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   AudioLines,
   Bot,
+  CalendarClock,
   Camera,
+  ChevronDown,
+  ChevronUp,
   FileSpreadsheet,
   FileText,
+  FolderKanban,
   Loader2,
+  MapPin,
   Mic,
   Paperclip,
   Send,
@@ -70,6 +75,7 @@ export function ConversationWorkspace({
   adkUrl,
   adkAppName,
   caseState,
+  draftCasePrompt,
   onSyncCaseFromAgent,
   onUploadExtracted,
   onVoiceCasePatch,
@@ -83,6 +89,7 @@ export function ConversationWorkspace({
   adkUrl: string;
   adkAppName: string;
   caseState: CaseState;
+  draftCasePrompt?: { id: number; text: string } | null;
   onSyncCaseFromAgent: (next: CaseState) => void;
   onUploadExtracted: (
     patch: Partial<CaseState>,
@@ -103,17 +110,30 @@ export function ConversationWorkspace({
       role: "assistant",
       timestamp: "Just now",
       content:
-        "Good afternoon. I'm your **Tenant Stabilization Navigator**. Share a tenant's intake crisis, 100-block address, or court notice—or click one of the three intake chips below to corroborate 311 hazards (filtering out commercial & closed decoys), match statutory defenses, verify emergency relief funds, and draft your intake brief.",
+        "Good afternoon. I'm your **Tenant Stabilization Navigator**. Select any court filing on the left to load its case details here, attach evidence or speak via **Gemini 3.8 Live**, and send to enrich with 311 hazards, statutory defenses, emergency relief funds, and an intake brief.",
     },
   ]);
   const [input, setInput] = useState("");
   const [isRunning, setIsRunning] = useState(false);
   const [isUploadingInChat, setIsUploadingInChat] = useState(false);
   const [voiceOpen, setVoiceOpen] = useState(false);
+  const [caseSummaryExpanded, setCaseSummaryExpanded] = useState(true);
   const [agUiVoicePrompt, setAgUiVoicePrompt] = useState<string | null>(null);
   const [sessionId] = useState(() => `session-${Date.now()}`);
   const bottomRef = useRef<HTMLDivElement>(null);
   const chatFileInputRef = useRef<HTMLInputElement>(null);
+  const composerRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    if (!draftCasePrompt) return;
+    setInput(draftCasePrompt.text);
+    setCaseSummaryExpanded(true);
+    // Focus composer so the paralegal can immediately review or press Send
+    const timer = window.setTimeout(() => {
+      composerRef.current?.focus();
+    }, 50);
+    return () => window.clearTimeout(timer);
+  }, [draftCasePrompt]);
 
   const hazardSummary =
     caseState.hazards.length > 0
@@ -689,6 +709,123 @@ export function ConversationWorkspace({
         </div>
       </div>
 
+      {/* Selected Case Information Banner (populated from left pane selection) */}
+      <div className="border-b border-[var(--border-subtle)] bg-[var(--surface-card)] px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <span className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent-soft)] px-2.5 py-1 text-xs font-bold text-[var(--accent-primary)]">
+              <FolderKanban className="h-3.5 w-3.5" />
+              {caseState.filing_record_id || "Selected Case"}
+            </span>
+            {caseState.reporting_quarter && (
+              <span className="rounded-md bg-[var(--surface-muted)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--text-secondary)]">
+                {caseState.reporting_quarter}
+              </span>
+            )}
+            <span className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--text-primary)] truncate">
+              <MapPin className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
+              {caseState.address}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              disabled={isRunning}
+              onClick={() => {
+                const promptToSend =
+                  input.trim() ||
+                  `Triage & enrich ${
+                    caseState.filing_record_id
+                      ? `filing ${caseState.filing_record_id}`
+                      : "this case"
+                  } at ${caseState.address} (Tract GEOID ${caseState.census_tract_geoid}, Hearing ${caseState.hearing_date}, Arrears $${caseState.arrears_amount.toLocaleString()}, Household ${caseState.household_size} at ${caseState.ami_percent}% AMI).${
+                    caseState.tenant_description
+                      ? ` Tenant statement: "${caseState.tenant_description}".`
+                      : ""
+                  } Corroborate open 311 hazards, match statutes and emergency stabilization funds, and draft the stabilization brief.`;
+                if (mode === "ag-ui") {
+                  setAgUiVoicePrompt(promptToSend);
+                } else {
+                  void handleSend(promptToSend);
+                }
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent-primary)] px-3 py-1 text-xs font-bold text-white shadow-sm hover:opacity-95 disabled:opacity-45"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              Enrich with Agent
+            </button>
+            <button
+              type="button"
+              aria-label={caseSummaryExpanded ? "Collapse selected case info" : "Expand selected case info"}
+              onClick={() => setCaseSummaryExpanded((v) => !v)}
+              className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-1 text-[var(--text-muted)] hover:border-[var(--accent-primary)] hover:text-[var(--text-primary)]"
+            >
+              {caseSummaryExpanded ? (
+                <ChevronUp className="h-3.5 w-3.5" />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5" />
+              )}
+            </button>
+          </div>
+        </div>
+
+        {caseSummaryExpanded && (
+          <div className="mt-2.5 space-y-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-3 text-xs">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[var(--text-secondary)]">
+              <span className="font-mono">
+                <strong>Tract:</strong> {caseState.census_tract_geoid}
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <CalendarClock className="h-3 w-3 text-amber-600 dark:text-amber-400" />
+                <strong>Hearing:</strong> {caseState.hearing_date}
+              </span>
+              <span>
+                <strong>Arrears:</strong> ${caseState.arrears_amount.toLocaleString()}
+              </span>
+              <span>
+                <strong>Rent:</strong> ${caseState.monthly_rent.toLocaleString()}/mo
+              </span>
+              <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 font-bold text-[var(--accent-primary)]">
+                HH {caseState.household_size} · {caseState.ami_percent}% AMI
+              </span>
+              {caseState.filing_record_id && (
+                <span className="font-mono text-[11px] text-[var(--text-muted)]">
+                  NP {caseState.nonpayment_filings_count ?? 0} · Holdover{" "}
+                  {caseState.holdover_or_no_fault_filings_count ?? 0} · Defaults{" "}
+                  {caseState.default_judgments_count ?? 0}
+                </span>
+              )}
+            </div>
+
+            {caseState.tenant_description && (
+              <p className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-2 text-xs leading-relaxed text-[var(--text-primary)]">
+                <span className="font-semibold text-[var(--accent-primary)] mr-1">
+                  Tenant Statement:
+                </span>
+                {caseState.tenant_description}
+              </p>
+            )}
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {caseState.hazards.map((hz) => (
+                <span
+                  key={hz}
+                  className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-900 dark:text-amber-200"
+                >
+                  {hz}
+                </span>
+              ))}
+              {caseState.evidence_files && caseState.evidence_files.length > 0 && (
+                <span className="rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                  {caseState.evidence_files.length} Evidence Exhibit(s) Attached
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+
       {/* Suggestion Chips (Always accessible per AGENTS.md §5.3) */}
       <div className="border-b border-[var(--border-subtle)] bg-[var(--surface-muted)]/40 px-4 py-2.5">
         <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-1.5">
@@ -842,7 +979,7 @@ export function ConversationWorkspace({
             }}
             className="border-t border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-3"
           >
-            <div className="flex items-center gap-2">
+            <div className="flex items-end gap-2">
               <button
                 type="button"
                 disabled={isRunning}
@@ -885,13 +1022,20 @@ export function ConversationWorkspace({
               <label htmlFor="navigator-chat-input" className="sr-only">
                 Message Tenant Stabilization Navigator
               </label>
-              <input
+              <textarea
+                ref={composerRef}
                 id="navigator-chat-input"
-                type="text"
+                rows={2}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                placeholder="Describe tenant crisis, ask why decoys were excluded, or request the stabilization memo..."
-                className="flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] px-4 py-2.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)]"
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    void handleSend();
+                  }
+                }}
+                placeholder="Select a case on the left to auto-fill details here, or type / speak instructions to enrich with agents..."
+                className="flex-1 resize-y rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3.5 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)]"
               />
               <button
                 type="submit"
