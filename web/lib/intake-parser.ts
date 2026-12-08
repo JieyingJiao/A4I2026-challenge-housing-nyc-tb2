@@ -399,7 +399,7 @@ export function parseSpreadsheetBuffer(buf: Buffer): {
     }
 
     // Standard Intake / Morning Court Docket table (1 or more households)
-    rows.forEach((r, idx) => {
+    rows.forEach((r: Record<string, unknown>, idx: number) => {
       const patch = rowToCasePatch(r);
       if (Object.keys(patch).length === 0) return;
       if (idx === 0 && Object.keys(mergedPatch).length === 0) {
