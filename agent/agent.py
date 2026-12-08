@@ -1,23 +1,26 @@
 """New York Track 1 Affordable Housing Stability & Eviction Prevention Navigator.
 
-Single-agent ADK architecture wired to the custom Next.js generative UI:
-- Exports `root_agent` (`nyc_stabilization_navigator`) using Gemini
-- Implements all 6 frontend tool contracts (`find_hazards`, `match_statutes`,
-  `match_fund`, `equity_audit`, `hotspots`, `draft_memo`)
-- Connects to Google's managed BigQuery MCP server with dynamic ADC header refresh
-- Reads shared `state["case"]` intake context via `ReadonlyContext` and `ToolContext`
+Root Coordinator (`root_agent`, `name="navigator"`) combining direct execution of all
+6 frontend Generative UI tool contracts (`find_hazards`, `match_statutes`, `match_fund`,
+`equity_audit`, `hotspots`, `draft_memo`) + BigQuery MCP with the 4-agent sub-agent
+hierarchy (`tenant_status_agent`, `housing_tenure_agent`, `relief_program_agent`).
 """
 
 from __future__ import annotations
 
 import logging
 import os
-from typing import Any, Dict
+from typing import Dict
 
-from google.adk.agents.llm_agent import Agent
+from google.adk.agents import LlmAgent
 from google.adk.agents.readonly_context import ReadonlyContext
 
-from .tools import (
+from agent.sub_agents import (
+    housing_tenure_agent,
+    relief_program_agent,
+    tenant_status_agent,
+)
+from agent.tools import (
     draft_memo,
     equity_audit,
     find_hazards,
@@ -66,12 +69,22 @@ def _build_bigquery_mcp_toolset():
         return None
 
 
-BASE_INSTRUCTION = """You are the Affordable Housing Stability & Eviction Prevention Navigator
+BASE_INSTRUCTION = """You are the Affordable Housing Stability & Eviction Prevention Navigator (`navigator`)
 for a New York City legal-aid paralegal or municipal housing counselor (Track 1: Today at intake).
 
 You hold a practical, multi-turn working conversation under tight court deadlines and produce
 a corroborated **Tenant Stabilization Brief**. You support internal coordinator triage only;
 you do not provide formal legal advice.
+
+### Direct Execution vs. Specialist Sub-Agents
+- Handle **Full Intake Triage**, pasted complaints/reports, `EVF-...` court filing lookups, and
+  multi-card Stabilization Brief requests **directly in `navigator`** using your own declared
+  tools below. Do NOT call `transfer_to_agent` during intake triage so all visual UI cards
+  (`HazardsToolCard`, `HotspotsToolCard`, `StatutesToolCard`, `FundsToolCard`, `EquityAuditToolCard`,
+  and `MemoToolCard`) stream cleanly in one turn.
+- Specialist sub-agents (`tenant_status_agent`, `housing_tenure_agent`, `relief_program_agent`)
+  are wired into the 4-agent hierarchy; ONLY transfer to a specialist sub-agent if the user
+  explicitly asks to transfer or delegate directly to that named sub-agent.
 
 ### Core Tool Workflow
 1. **Full Intake Triage** (when the user describes a tenant crisis, hearing, pastes a complaint/report, or asks to triage a filing):
@@ -82,7 +95,7 @@ you do not provide formal legal advice.
      any newly mentioned details (`filing_record_id`, `block_address`, `census_tract_geoid`,
      `extracted_hearing_date`, `extracted_household_size`, `extracted_annual_income`,
      `extracted_monthly_rent`, `extracted_arrears_amount`) into `find_hazards` so the Live Case File
-     automatically updates via `state["case"]`.
+     automatically updates via `state["case"]` and `state["tenant_status"]`.
    - `hotspots`: Interactive 100-block corridor map pairing open residential 311 clusters with pre-aggregated
      annual modeled eviction filings.
    - `match_statutes`: Applicable New York City & State habitability, rent-demand, and Spiegel Law defenses.
@@ -169,14 +182,19 @@ _mcp_toolset = _build_bigquery_mcp_toolset()
 if _mcp_toolset is not None:
     _tools.append(_mcp_toolset)
 
-root_agent = Agent(
+root_agent = LlmAgent(
     model=MODEL_NAME,
     name="navigator",
     description=(
         "New York City Track 1 legal-aid intake navigator using BigQuery Vector Search, "
         "decoy filtering, NY housing statutes, relief eligibility rules, hotspot mapping, "
-        "and post-output Equity Audit."
+        "post-output Equity Audit, and a 4-agent specialist hierarchy."
     ),
     instruction=build_instruction,
     tools=_tools,
+    sub_agents=[
+        tenant_status_agent,
+        housing_tenure_agent,
+        relief_program_agent,
+    ],
 )

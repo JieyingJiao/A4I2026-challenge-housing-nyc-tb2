@@ -57,8 +57,19 @@ import {
 import { AgUiCopilotChatSurface } from "./AgUiCopilotChatSurface";
 import { FormattedMarkdown } from "./FormattedMarkdown";
 
+const CANONICAL_TOOL_NAMES = new Set([
+  "find_hazards",
+  "match_statutes",
+  "match_fund",
+  "equity_audit",
+  "hotspots",
+  "draft_memo",
+]);
+
 function normalizeToolKey(rawName: string): string {
   const n = rawName.toLowerCase();
+  if (CANONICAL_TOOL_NAMES.has(n)) return n;
+  if (n === "transfer_to_agent" || n.endsWith("_agent")) return rawName;
   if (n.includes("hazard") || n.includes("311") || n.includes("complaint")) return "find_hazards";
   if (n.includes("statute") || n.includes("ordinance") || n.includes("law")) return "match_statutes";
   if (n.includes("fund") || n.includes("relief") || n.includes("program")) return "match_fund";
@@ -437,8 +448,9 @@ export function ConversationWorkspace({
             }
 
             if (part.functionCall) {
-              accumulatedText = "";
               const fc = part.functionCall;
+              if (fc.name === "transfer_to_agent") continue;
+              accumulatedText = "";
               const id = fc.id || fc.name;
               toolMap.set(id, {
                 id,
@@ -450,6 +462,7 @@ export function ConversationWorkspace({
 
             if (part.functionResponse) {
               const fr = part.functionResponse;
+              if (fr.name === "transfer_to_agent") continue;
               const id = fr.id || fr.name;
               const payload = fr.response?.result ?? fr.response ?? fr;
               const canonical = normalizeToolKey(fr.name);
