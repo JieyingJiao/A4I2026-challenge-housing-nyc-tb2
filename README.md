@@ -7,6 +7,7 @@
 > **Live Web App (Cloud Run):** https://housing-navigator-web-599417930963.us-central1.run.app  
 > **Backend Agent Service (Cloud Run):** https://housing-navigator-agent-599417930963.us-central1.run.app/  
 > **Deep-Dive Docs:** [`web/README.md`](web/README.md) (UI & Local Setup) · [`docs/TEAM_CONTEXT.md`](docs/TEAM_CONTEXT.md) (Role Playbook) · [`docs/tool-contract.md`](docs/tool-contract.md) (Frontend/Backend Contract)
+
 > **Pitch Deck:** https://docs.google.com/presentation/d/115qzj0-9P8HSDaBI6KKbvBYso7NXHA7b41sqswhSE44/edit?usp=sharing
 
 ---
