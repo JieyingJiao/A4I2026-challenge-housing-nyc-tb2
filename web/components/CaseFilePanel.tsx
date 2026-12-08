@@ -65,7 +65,7 @@ export function CaseFilePanel({
   );
 
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedMetro, setSelectedMetro] = useState("All");
+  const [selectedMetro, setSelectedMetro] = useState("New York");
   const [urgentOnly, setUrgentOnly] = useState(false);
   const [listExpanded, setListExpanded] = useState(false);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);

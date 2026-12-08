@@ -4,8 +4,12 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 function normalizeBaseUrl(raw?: string): string {
-  const base = (raw || process.env.AGENT_URL || "http://localhost:8000").trim();
-  return base.replace(/\/+$/, "");
+  const trimmed = (raw || "").trim().replace(/\/+$/, "");
+  const isLocalDefault = !trimmed || trimmed === "http://localhost:8000";
+  const resolved = !isLocalDefault
+    ? trimmed
+    : (process.env.AGENT_URL || trimmed || "http://localhost:8000").trim();
+  return resolved.replace(/\/+$/, "");
 }
 
 /**

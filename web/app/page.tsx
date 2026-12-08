@@ -72,6 +72,7 @@ export default function NavigatorPage() {
         const info = await res.json();
         if (info?.ok && info.protocol === "adk-web") {
           setMode("adk-web");
+          if (info.baseUrl) setAdkUrl(info.baseUrl);
           setAvailableApps(info.apps || []);
           if (info.defaultApp) setAdkAppName(info.defaultApp);
           toast.success(
@@ -79,6 +80,7 @@ export default function NavigatorPage() {
           );
         } else if (info?.ok && info.protocol === "ag-ui") {
           setMode("ag-ui");
+          if (info.baseUrl) setAdkUrl(info.baseUrl);
           toast.success("Auto-connected to AG-UI ADK server");
         }
       } catch {
@@ -194,6 +196,46 @@ export default function NavigatorPage() {
     applyCasePatch(patch, newExhibits, sourceLabel);
   };
 
+  const handleChatExtractedPatch = (patch: Partial<CaseState>) => {
+    const keys = Object.keys(patch) as Array<keyof CaseState>;
+    if (keys.length === 0) return;
+
+    const changed = keys.some((k) => {
+      if (k === "hazards") {
+        const nextH = patch.hazards || [];
+        return (
+          nextH.length > 0 &&
+          (nextH.length !== caseState.hazards.length ||
+            nextH.some((h) => !caseState.hazards.includes(h)))
+        );
+      }
+      return patch[k] !== undefined && patch[k] !== caseState[k];
+    });
+    if (!changed) return;
+
+    setCaseState((prev) => {
+      const nextIncome = patch.annual_income ?? prev.annual_income;
+      const nextHousehold = patch.household_size ?? prev.household_size;
+      const nextHazards =
+        patch.hazards && patch.hazards.length > 0 ? patch.hazards : prev.hazards;
+
+      const updated: CaseState = {
+        ...prev,
+        ...patch,
+        hazards: nextHazards,
+        ami_percent: computeAmiFromIncome(nextIncome, nextHousehold),
+      };
+
+      setBrief((bPrev) => ({
+        ...bPrev,
+        funds: buildDemoFunds(updated),
+      }));
+
+      return updated;
+    });
+
+    toast.info("Synced case details from chat report");
+  };
   const handleToolComplete = (
     sectionKey: keyof BriefChecklistState,
     payload: unknown
@@ -478,6 +520,7 @@ export default function NavigatorPage() {
               onVoiceCasePatch={(patch) =>
                 applyCasePatch(patch, [], "Gemini 3.8 Live Voice Command")
               }
+              onChatCasePatch={handleChatExtractedPatch}
               onToolComplete={handleToolComplete}
               editedMarkdown={editedMarkdown}
               onChangeMarkdown={setEditedMarkdown}

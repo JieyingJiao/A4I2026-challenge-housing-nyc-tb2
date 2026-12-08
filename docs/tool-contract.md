@@ -1,8 +1,7 @@
 # Tool & State Contract — Tenant Stabilization Navigator
 
-> **Status:** Preliminary contract (as of initial clone on `feat/custom-ui`).  
-> Currently `agent/` contains only `agent/README.md`; the backend team has not yet pushed `root_agent` to `main`.  
-> Once `agent/` is merged, update this file with the exact Python function names, parameter types, and return payloads from `<AGENT_PKG>/agent.py`.
+> **Status:** Implemented live against BigQuery `a4i_housing` in `agent/agent.py` and `agent/tools.py`.  
+> `root_agent` (`nyc_stabilization_navigator`) exports all 6 contract tools (`find_hazards`, `match_statutes`, `match_fund`, `equity_audit`, `hotspots`, `draft_memo`) plus Google-managed BigQuery MCP (`bq_mcp_*`).
 
 ---
 

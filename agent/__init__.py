@@ -1,6 +1,17 @@
-"""ADK agent package exporting `root_agent` for `adk web` and `server.py`."""
+"""ADK agent package exporting `root_agent` and specialist sub-agents."""
 
-from agent.agent import root_agent
-from agent.sub_agents.tenant_status_agent import tenant_status_agent
+from . import agent as agent
+from .agent import root_agent
+from .sub_agents import (
+    housing_tenure_agent,
+    relief_program_agent,
+    tenant_status_agent,
+)
 
-__all__ = ["root_agent", "tenant_status_agent"]
+__all__ = [
+    "agent",
+    "root_agent",
+    "tenant_status_agent",
+    "housing_tenure_agent",
+    "relief_program_agent",
+]

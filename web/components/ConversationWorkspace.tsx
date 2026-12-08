@@ -47,7 +47,9 @@ import {
   buildDemoHotspots,
   buildDemoMemo,
   buildDemoStatutes,
+  computeAmiFromIncome,
 } from "@/lib/demo-data";
+import { extractCasePatchFromChat } from "@/lib/chat-case-extractor";
 import {
   EquityAuditToolCard,
   FundsToolCard,
@@ -58,9 +60,21 @@ import {
   ToolSkeletonCard,
 } from "./ToolCards";
 import { AgUiCopilotChatSurface } from "./AgUiCopilotChatSurface";
+import { FormattedMarkdown } from "./FormattedMarkdown";
+
+const CANONICAL_TOOL_NAMES = new Set([
+  "find_hazards",
+  "match_statutes",
+  "match_fund",
+  "equity_audit",
+  "hotspots",
+  "draft_memo",
+]);
 
 function normalizeToolKey(rawName: string): string {
   const n = rawName.toLowerCase();
+  if (CANONICAL_TOOL_NAMES.has(n)) return n;
+  if (n === "transfer_to_agent" || n.endsWith("_agent")) return rawName;
   if (n.includes("hazard") || n.includes("311") || n.includes("complaint")) return "find_hazards";
   if (n.includes("statute") || n.includes("ordinance") || n.includes("law")) return "match_statutes";
   if (n.includes("fund") || n.includes("relief") || n.includes("program")) return "match_fund";
@@ -79,6 +93,7 @@ export function ConversationWorkspace({
   onSyncCaseFromAgent,
   onUploadExtracted,
   onVoiceCasePatch,
+  onChatCasePatch,
   onToolComplete,
   editedMarkdown,
   onChangeMarkdown,
@@ -98,6 +113,7 @@ export function ConversationWorkspace({
     sourceLabel: string
   ) => void;
   onVoiceCasePatch: (patch: Partial<CaseState>) => void;
+  onChatCasePatch?: (patch: Partial<CaseState>) => void;
   onToolComplete: (name: keyof BriefChecklistState, payload: unknown) => void;
   editedMarkdown: string;
   onChangeMarkdown: (val: string) => void;
@@ -410,7 +426,12 @@ export function ConversationWorkspace({
     );
   };
 
-  const runAdkWebSse = async (promptText: string, assistantId: string) => {
+  const runAdkWebSse = async (
+    promptText: string,
+    assistantId: string,
+    effectiveCase?: CaseState
+  ) => {
+    let latestCase = effectiveCase || caseState;
     const res = await fetch("/api/adk", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -419,7 +440,7 @@ export function ConversationWorkspace({
         sessionId,
         appName: adkAppName,
         agentUrl: adkUrl,
-        caseState,
+        caseState: latestCase,
       }),
     });
 
@@ -463,6 +484,8 @@ export function ConversationWorkspace({
 
             if (part.functionCall) {
               const fc = part.functionCall;
+              if (fc.name === "transfer_to_agent") continue;
+              accumulatedText = "";
               const id = fc.id || fc.name;
               toolMap.set(id, {
                 id,
@@ -474,6 +497,7 @@ export function ConversationWorkspace({
 
             if (part.functionResponse) {
               const fr = part.functionResponse;
+              if (fr.name === "transfer_to_agent") continue;
               const id = fr.id || fr.name;
               const payload = fr.response?.result ?? fr.response ?? fr;
               const canonical = normalizeToolKey(fr.name);
@@ -493,7 +517,8 @@ export function ConversationWorkspace({
           // Sync stateDelta from ADK session back to Case File if updated
           const nextCase = evt?.actions?.stateDelta?.case;
           if (nextCase && typeof nextCase === "object") {
-            onSyncCaseFromAgent({ ...caseState, ...nextCase });
+            latestCase = { ...latestCase, ...nextCase };
+            onSyncCaseFromAgent(latestCase);
           }
 
           setMessages((prev) =>
@@ -558,16 +583,30 @@ export function ConversationWorkspace({
         isStreaming: true,
       };
 
+      const effectiveHazards =
+        res.casePatch.hazards && res.casePatch.hazards.length > 0
+          ? Array.from(new Set([...(caseState.hazards || []), ...res.casePatch.hazards]))
+          : caseState.hazards;
+      const effectiveIncome = res.casePatch.annual_income ?? caseState.annual_income;
+      const effectiveHh = res.casePatch.household_size ?? caseState.household_size;
+      const effectiveCase: CaseState = {
+        ...caseState,
+        ...res.casePatch,
+        hazards: effectiveHazards,
+        ami_percent: computeAmiFromIncome(effectiveIncome, effectiveHh),
+        evidence_files: [...(caseState.evidence_files || []), ...res.exhibits],
+      };
+
       setMessages((prev) => [...prev, userMsg, assistantMsg]);
       setIsRunning(true);
       try {
         if (mode === "adk-web") {
-          await runAdkWebSse(prompt, assistantId);
+          await runAdkWebSse(prompt, assistantId, effectiveCase);
         } else {
-          await runDemoWorkflow(prompt, assistantId);
+          await runDemoWorkflow(prompt, assistantId, undefined, effectiveCase);
         }
       } catch {
-        await runDemoWorkflow(prompt, assistantId);
+        await runDemoWorkflow(prompt, assistantId, undefined, effectiveCase);
       } finally {
         setIsRunning(false);
       }
@@ -586,6 +625,25 @@ export function ConversationWorkspace({
     if (!text || isRunning) return;
     setInput("");
     setIsRunning(true);
+
+    let effectiveCase = voiceContext?.patchedCase || caseState;
+    if (!voiceContext) {
+      const chatPatch = extractCasePatchFromChat(text);
+      if (Object.keys(chatPatch).length > 0) {
+        const nextIncome = chatPatch.annual_income ?? caseState.annual_income;
+        const nextHh = chatPatch.household_size ?? caseState.household_size;
+        effectiveCase = {
+          ...caseState,
+          ...chatPatch,
+          hazards:
+            chatPatch.hazards && chatPatch.hazards.length > 0
+              ? chatPatch.hazards
+              : caseState.hazards,
+          ami_percent: computeAmiFromIncome(nextIncome, nextHh),
+        };
+        onChatCasePatch?.(chatPatch);
+      }
+    }
 
     const userMsg: ChatMessage = {
       id: `u-${Date.now()}`,
@@ -609,13 +667,13 @@ export function ConversationWorkspace({
 
     try {
       if (mode === "adk-web") {
-        await runAdkWebSse(text, assistantId);
+        await runAdkWebSse(text, assistantId, effectiveCase);
       } else {
         await runDemoWorkflow(
           text,
           assistantId,
           voiceContext?.meta.targetTools,
-          voiceContext?.patchedCase
+          effectiveCase
         );
       }
     } catch {
@@ -624,7 +682,7 @@ export function ConversationWorkspace({
         text,
         assistantId,
         voiceContext?.meta.targetTools,
-        voiceContext?.patchedCase
+        effectiveCase
       );
     } finally {
       setIsRunning(false);
@@ -959,8 +1017,8 @@ export function ConversationWorkspace({
                       )}
 
                       {msg.content && (
-                        <div className="rounded-2xl rounded-tl-sm border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-4 py-3 text-sm leading-relaxed text-[var(--text-primary)] whitespace-pre-line">
-                          {msg.content}
+                        <div className="rounded-2xl rounded-tl-sm border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-4 py-3 text-sm leading-relaxed text-[var(--text-primary)]">
+                          <FormattedMarkdown content={msg.content} />
                         </div>
                       )}
                     </>
