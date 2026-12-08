@@ -119,20 +119,35 @@ export function ConversationWorkspace({
   const [voiceOpen, setVoiceOpen] = useState(false);
   const [caseSummaryExpanded, setCaseSummaryExpanded] = useState(true);
   const [agUiVoicePrompt, setAgUiVoicePrompt] = useState<string | null>(null);
-  const [sessionId] = useState(() => `session-${Date.now()}`);
+  const [sessionId, setSessionId] = useState(() => `session-${Date.now()}`);
   const bottomRef = useRef<HTMLDivElement>(null);
   const chatFileInputRef = useRef<HTMLInputElement>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     if (!draftCasePrompt) return;
+    setMessages([
+      {
+        id: `case-loaded-${draftCasePrompt.id}`,
+        role: "assistant",
+        timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        content: `Loaded **${
+          caseState.filing_record_id || caseState.address
+        }** (Tract \`${caseState.census_tract_geoid}\`, Hearing ${
+          caseState.hearing_date
+        }, Arrears $${caseState.arrears_amount.toLocaleString()}). Previous case conversation cleared — review the populated case prompt below and click **Send** or **Enrich with Agent** to run corroboration and relief matching.`,
+      },
+    ]);
+    setSessionId(`session-${draftCasePrompt.id}`);
+    setAgUiVoicePrompt(null);
+    setVoiceOpen(false);
     setInput(draftCasePrompt.text);
     setCaseSummaryExpanded(true);
-    // Focus composer so the paralegal can immediately review or press Send
     const timer = window.setTimeout(() => {
       composerRef.current?.focus();
     }, 50);
     return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draftCasePrompt]);
 
   const hazardSummary =
@@ -859,6 +874,7 @@ export function ConversationWorkspace({
             />
           )}
           <AgUiCopilotChatSurface
+            sessionKey={sessionId}
             caseState={caseState}
             onSyncCaseFromAgent={onSyncCaseFromAgent}
             onToolComplete={onToolComplete}
