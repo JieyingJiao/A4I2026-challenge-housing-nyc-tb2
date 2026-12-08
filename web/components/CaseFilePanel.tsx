@@ -7,25 +7,16 @@ import {
   CheckCircle2,
   Clock,
   Database,
-  DollarSign,
   Maximize2,
-  MessageSquarePlus,
   Minimize2,
   Plus,
   RefreshCw,
   Search,
   ShieldCheck,
-  Users,
   X,
 } from "lucide-react";
-import {
-  CaseState,
-  CourtEvictionFiling,
-  DocketRowOption,
-  EvidenceExhibit,
-} from "@/lib/types";
+import { CaseState, CourtEvictionFiling } from "@/lib/types";
 import { computeAmiFromIncome, filingToCaseState } from "@/lib/demo-data";
-import { CaseIntakeUploader } from "./CaseIntakeUploader";
 
 const PAGE_SIZE = 60;
 
@@ -58,27 +49,10 @@ function getHearingBadgeInfo(hearingDate: string): {
 
 export function CaseFilePanel({
   caseState,
-  docketRows,
-  activeDocketId,
   onUpdateCase,
-  onSendToChat,
-  onUploadExtracted,
-  onSelectDocketRow,
-  onRemoveExhibit,
 }: {
   caseState: CaseState;
-  docketRows: DocketRowOption[];
-  activeDocketId: string | null;
   onUpdateCase: (next: CaseState, changedFieldLabel: string) => void;
-  onSendToChat?: (prompt: string) => void;
-  onUploadExtracted?: (
-    patch: Partial<CaseState>,
-    newExhibits: EvidenceExhibit[],
-    docketRows: DocketRowOption[],
-    sourceLabel: string
-  ) => void;
-  onSelectDocketRow?: (row: DocketRowOption) => void;
-  onRemoveExhibit?: (id: string) => void;
 }) {
   const [filings, setFilings] = useState<CourtEvictionFiling[]>([]);
   const [loadingFilings, setLoadingFilings] = useState(true);
@@ -263,11 +237,6 @@ export function CaseFilePanel({
     );
   };
 
-  const rentBurdenPct =
-    caseState.annual_income > 0
-      ? Math.round(((caseState.monthly_rent * 12) / caseState.annual_income) * 100)
-      : 0;
-
   return (
     <aside
       aria-label="Court Eviction Filings and Live Case File"
@@ -407,7 +376,7 @@ export function CaseFilePanel({
         <div
           onScroll={handleListScroll}
           className={`overflow-y-auto space-y-1.5 pr-1 transition-all ${
-            listExpanded ? "max-h-[640px]" : "max-h-[300px]"
+            listExpanded ? "max-h-[700px]" : "max-h-[420px]"
           }`}
         >
           {loadingFilings && filings.length === 0 ? (
@@ -511,91 +480,7 @@ export function CaseFilePanel({
         </div>
       </div>
 
-      {/* Bottom Section: Selected Live Case File */}
-      <div className="flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-4 py-2.5">
-        <div>
-          <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--accent-primary)]">
-            Shared Agent State
-          </span>
-          <h3 className="text-sm font-bold text-[var(--text-primary)]">
-            Selected Live Case File
-          </h3>
-        </div>
-        {caseState.filing_record_id && (
-          <span className="rounded-md bg-[var(--surface-muted)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--text-secondary)]">
-            {caseState.reporting_quarter || "Docket"}
-          </span>
-        )}
-      </div>
-
       <div className="flex-1 space-y-3.5 overflow-y-auto p-4 text-sm">
-        {onUploadExtracted && onSelectDocketRow && onRemoveExhibit && (
-          <CaseIntakeUploader
-            exhibits={caseState.evidence_files || []}
-            docketRows={docketRows}
-            activeDocketId={activeDocketId}
-            onUploadExtracted={onUploadExtracted}
-            onSelectDocketRow={onSelectDocketRow}
-            onRemoveExhibit={onRemoveExhibit}
-          />
-        )}
-
-        {/* Selected Filing Context & Narrative */}
-        {caseState.filing_record_id && (
-          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-3 space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
-              <span className="font-mono font-bold text-[var(--accent-primary)]">
-                {caseState.filing_record_id}
-              </span>
-              <span className="font-mono text-[var(--text-muted)]">
-                NP {caseState.nonpayment_filings_count ?? 0} · Holdover{" "}
-                {caseState.holdover_or_no_fault_filings_count ?? 0} · Defaults{" "}
-                {caseState.default_judgments_count ?? 0}
-              </span>
-            </div>
-
-            {caseState.tenant_description && (
-              <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-                {caseState.tenant_description}
-              </p>
-            )}
-
-            {onSendToChat && caseState.tenant_description && (
-              <button
-                type="button"
-                onClick={() =>
-                  onSendToChat(
-                    `Triage filing ${caseState.filing_record_id} (Tract ${caseState.census_tract_geoid}, ${caseState.address}, hearing ${caseState.hearing_date}, arrears $${caseState.arrears_amount}): ${caseState.tenant_description}`
-                  )
-                }
-                className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-[var(--accent-primary)] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-95"
-              >
-                <MessageSquarePlus className="h-3.5 w-3.5" />
-                Triage Statement in Chat
-              </button>
-            )}
-          </div>
-        )}
-
-        {/* Tenant Alias */}
-        <div>
-          <label
-            htmlFor="case-tenant"
-            className="block text-xs font-semibold text-[var(--text-muted)] mb-1"
-          >
-            Intake Alias (No PII)
-          </label>
-          <input
-            id="case-tenant"
-            type="text"
-            value={caseState.tenant_alias}
-            onChange={(e) =>
-              handleFieldChange("tenant_alias", e.target.value, "Intake alias")
-            }
-            className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-3 py-2 text-sm text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)]"
-          />
-        </div>
-
         {/* 100-Block Address & GEOID */}
         <div className="space-y-2">
           <div>
@@ -658,141 +543,6 @@ export function CaseFilePanel({
                 className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-2.5 py-1.5 text-xs text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)]"
               />
             </div>
-          </div>
-        </div>
-
-        {/* Household & Income / AMI% */}
-        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-3 space-y-2.5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-[var(--text-primary)] flex items-center gap-1.5">
-              <DollarSign className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-              Financial & AMI Eligibility
-            </span>
-            <span
-              className={`rounded-full px-2 py-0.5 text-xs font-bold ${
-                caseState.ami_percent <= 50
-                  ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                  : caseState.ami_percent <= 80
-                  ? "bg-amber-500/15 text-amber-800 dark:text-amber-300"
-                  : "bg-rose-500/15 text-rose-700 dark:text-rose-300"
-              }`}
-            >
-              {caseState.ami_percent}% AMI
-            </span>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label
-                htmlFor="case-hh"
-                className="flex items-center gap-1 text-xs text-[var(--text-muted)] mb-1"
-              >
-                <Users className="h-3 w-3" />
-                Household Size
-              </label>
-              <input
-                id="case-hh"
-                type="number"
-                min={1}
-                max={12}
-                value={caseState.household_size}
-                onChange={(e) =>
-                  handleFieldChange(
-                    "household_size",
-                    Math.max(1, Number(e.target.value) || 1),
-                    "Household size"
-                  )
-                }
-                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-1.5 text-sm font-semibold text-[var(--text-primary)]"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="case-income"
-                className="block text-xs text-[var(--text-muted)] mb-1"
-              >
-                Annual Income ($)
-              </label>
-              <input
-                id="case-income"
-                type="number"
-                step={1000}
-                min={0}
-                value={caseState.annual_income}
-                onChange={(e) =>
-                  handleFieldChange(
-                    "annual_income",
-                    Math.max(0, Number(e.target.value) || 0),
-                    "Annual income"
-                  )
-                }
-                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-1.5 text-sm font-semibold text-[var(--text-primary)]"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label
-                htmlFor="case-rent"
-                className="block text-xs text-[var(--text-muted)] mb-1"
-              >
-                Monthly Rent ($)
-              </label>
-              <input
-                id="case-rent"
-                type="number"
-                step={50}
-                min={0}
-                value={caseState.monthly_rent}
-                onChange={(e) =>
-                  handleFieldChange(
-                    "monthly_rent",
-                    Math.max(0, Number(e.target.value) || 0),
-                    "Monthly rent"
-                  )
-                }
-                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-1.5 text-sm text-[var(--text-primary)]"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="case-arrears"
-                className="block text-xs text-[var(--text-muted)] mb-1"
-              >
-                Arrears Claimed ($)
-              </label>
-              <input
-                id="case-arrears"
-                type="number"
-                step={100}
-                min={0}
-                value={caseState.arrears_amount}
-                onChange={(e) =>
-                  handleFieldChange(
-                    "arrears_amount",
-                    Math.max(0, Number(e.target.value) || 0),
-                    "Arrears claimed"
-                  )
-                }
-                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-1.5 text-sm text-[var(--text-primary)]"
-              />
-            </div>
-          </div>
-
-          <div className="flex items-center justify-between pt-1 text-xs text-[var(--text-muted)]">
-            <span>Rent-to-Income Burden:</span>
-            <span
-              className={`font-bold ${
-                rentBurdenPct >= 50
-                  ? "text-rose-600 dark:text-rose-400"
-                  : "text-[var(--text-primary)]"
-              }`}
-            >
-              {rentBurdenPct}% {rentBurdenPct >= 50 ? "(Severe 50%+)" : ""}
-            </span>
           </div>
         </div>
 

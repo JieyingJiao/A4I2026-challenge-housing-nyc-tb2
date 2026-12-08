@@ -162,6 +162,7 @@ function CoAgentToolRenderers({
 }
 
 export function AgUiCopilotChatSurface({
+  sessionKey,
   caseState,
   onSyncCaseFromAgent,
   onToolComplete,
@@ -170,6 +171,7 @@ export function AgUiCopilotChatSurface({
   queuedPrompt,
   onClearQueuedPrompt,
 }: {
+  sessionKey?: string;
   caseState: CaseState;
   onSyncCaseFromAgent: (next: CaseState) => void;
   onToolComplete: (name: keyof BriefChecklistState, payload: unknown) => void;
@@ -179,7 +181,7 @@ export function AgUiCopilotChatSurface({
   onClearQueuedPrompt?: () => void;
 }) {
   return (
-    <CopilotKit runtimeUrl="/api/copilotkit" agent="navigator">
+    <CopilotKit key={sessionKey} runtimeUrl="/api/copilotkit" agent="navigator">
       <CoAgentToolRenderers
         caseState={caseState}
         onSyncCaseFromAgent={onSyncCaseFromAgent}
