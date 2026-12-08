@@ -115,8 +115,13 @@ export function ConversationWorkspace({
   const bottomRef = useRef<HTMLDivElement>(null);
   const chatFileInputRef = useRef<HTMLInputElement>(null);
 
+  const hazardSummary =
+    caseState.hazards.length > 0
+      ? caseState.hazards.slice(0, 2).join(" & ")
+      : "habitability hazards";
+
   const suggestionChips = [
-    `Tenant has a Monday nonpayment hearing and a cold, moldy apartment at ${caseState.address}`,
+    `Tenant has a ${caseState.hearing_date || "upcoming"} hearing with ${hazardSummary} at ${caseState.address}`,
     "Which emergency fund fits this household?",
     "Which rent-burdened blocks have the most open hazards this quarter?",
   ];
@@ -124,18 +129,6 @@ export function ConversationWorkspace({
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
-
-  useEffect(() => {
-    if (queuedPrompt && !isRunning) {
-      onClearQueuedPrompt();
-      if (mode === "ag-ui") {
-        setAgUiVoicePrompt(queuedPrompt);
-      } else {
-        void handleSend(queuedPrompt);
-      }
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [queuedPrompt]);
 
   const renderInlineTool = (tc: ToolCallItem) => {
     const canonical = normalizeToolKey(tc.name);
@@ -626,6 +619,21 @@ export function ConversationWorkspace({
       });
     }
   };
+
+  useEffect(() => {
+    if (queuedPrompt && !isRunning) {
+      onClearQueuedPrompt();
+      const timer = setTimeout(() => {
+        if (mode === "ag-ui") {
+          setAgUiVoicePrompt(queuedPrompt);
+        } else {
+          void handleSend(queuedPrompt);
+        }
+      }, 0);
+      return () => clearTimeout(timer);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queuedPrompt, isRunning]);
 
   return (
     <section
