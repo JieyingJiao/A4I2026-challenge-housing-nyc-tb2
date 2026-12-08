@@ -103,6 +103,20 @@ export default function NavigatorPage() {
     setCaseState(next);
     toast.info(`Case updated (${changedFieldLabel}), re-checking fund eligibility…`);
 
+    if (changedFieldLabel.startsWith("Selected filing")) {
+      setEditedMarkdown("");
+      setBrief({
+        hazards: null,
+        statutes: null,
+        funds: buildDemoFunds(next),
+        equity: null,
+        gapsConfirmed: false,
+        hotspots: null,
+        memo: null,
+      });
+      return;
+    }
+
     // Immediately recompute fund eligibility in brief if funds were already evaluated
     setBrief((prev) => ({
       ...prev,
@@ -378,6 +392,7 @@ export default function NavigatorPage() {
             <CaseFilePanel
               caseState={caseState}
               onUpdateCase={handleUpdateCase}
+              onSendToChat={(prompt) => setQueuedPrompt(prompt)}
             />
           </div>
 

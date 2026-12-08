@@ -89,8 +89,13 @@ export function ConversationWorkspace({
   const [sessionId] = useState(() => `session-${Date.now()}`);
   const bottomRef = useRef<HTMLDivElement>(null);
 
+  const hazardSummary =
+    caseState.hazards.length > 0
+      ? caseState.hazards.slice(0, 2).join(" & ")
+      : "habitability hazards";
+
   const suggestionChips = [
-    `Tenant has a Monday nonpayment hearing and a cold, moldy apartment at ${caseState.address}`,
+    `Tenant has a ${caseState.hearing_date || "upcoming"} hearing with ${hazardSummary} at ${caseState.address}`,
     "Which emergency fund fits this household?",
     "Which rent-burdened blocks have the most open hazards this quarter?",
   ];

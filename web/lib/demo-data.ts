@@ -1,5 +1,6 @@
 import {
   CaseState,
+  CourtEvictionFiling,
   DraftMemoResult,
   EquityAuditResult,
   FindHazardsResult,
@@ -38,6 +39,98 @@ export function computeAmiFromIncome(income: number, householdSize: number): num
   const multiplier = 0.7 + Math.min(Math.max(householdSize, 1), 8) * 0.1;
   const areaMedian = baseForOne * multiplier;
   return Math.max(5, Math.min(150, Math.round((income / areaMedian) * 100)));
+}
+
+export function extractHazardsFromDescription(desc?: string): string[] {
+  if (!desc) return [];
+  const lower = desc.toLowerCase();
+  const detected: string[] = [];
+
+  if (lower.includes("no heat") || lower.includes("freezing")) {
+    detected.push("No heat in freezing temperatures");
+  }
+  if (lower.includes("water leaking through the ceiling")) {
+    detected.push("Ceiling water leak");
+  }
+  if (lower.includes("black mold")) {
+    detected.push("Severe black mold");
+  }
+  if (lower.includes("rodent and pest")) {
+    detected.push("Rodent & pest infestation");
+  }
+  if (lower.includes("raw sewage") || lower.includes("plumbing backed up")) {
+    detected.push("Plumbing & raw sewage backup");
+  }
+  if (lower.includes("broken windows") || lower.includes("peeling lead paint")) {
+    detected.push("Broken windows & peeling lead paint");
+  }
+  if (lower.includes("hot water outages") || lower.includes("exposed electrical wiring")) {
+    detected.push("Hot water outages & exposed wiring");
+  }
+  if (lower.includes("broken radiator valve") || lower.includes("water damage")) {
+    detected.push("Broken radiator valve & water damage");
+  }
+
+  return detected;
+}
+
+function hashFilingId(id: string): number {
+  let hash = 0;
+  for (let i = 0; i < id.length; i++) {
+    hash = (hash * 31 + id.charCodeAt(i)) >>> 0;
+  }
+  return hash;
+}
+
+export function filingToCaseState(filing: CourtEvictionFiling): CaseState {
+  const geoid = String(filing.census_tract_geoid || "").padStart(11, "0");
+  const arrears = Math.round(Number(filing.median_claimed_arrears_usd) || 2500);
+  const monthlyRent = Math.max(950, Math.min(3600, Math.round(arrears / 2.2)));
+
+  const descLower = (filing.tenant_description || "").toLowerCase();
+  const h = hashFilingId(filing.filing_record_id || geoid);
+  const mentionsFamily =
+    descLower.includes("family") ||
+    descLower.includes("child") ||
+    descLower.includes("spouse");
+  const householdSize = mentionsFamily ? 3 + (h % 3) : 2 + (h % 4); // 3-5 or 2-5
+
+  // Target realistic ~28%-75% AMI range deterministically per filing
+  const targetAmiPct = 28 + (h % 48); // 28..75
+  const baseForOne = 108700;
+  const multiplier = 0.7 + Math.min(Math.max(householdSize, 1), 8) * 0.1;
+  const areaMedian = baseForOne * multiplier;
+  const annualIncome = Math.round(((targetAmiPct / 100) * areaMedian) / 500) * 500;
+  const amiPercent = computeAmiFromIncome(annualIncome, householdSize);
+
+  const hazards = extractHazardsFromDescription(filing.tenant_description);
+  const countyLabel = filing.county_name || filing.metro_area;
+  const address =
+    filing.sample_block_address ||
+    `100 Block Corridor (Tract ${geoid}), ${countyLabel}, ${filing.state_code}`;
+
+  return {
+    tenant_alias: `Filing ${filing.filing_record_id} (${countyLabel})`,
+    address,
+    metro: `${filing.metro_area}, ${filing.state_code}`,
+    census_tract_geoid: geoid,
+    hearing_date: filing.hearing_date || getNextMondayISO(),
+    household_size: householdSize,
+    annual_income: annualIncome,
+    ami_percent: amiPercent,
+    monthly_rent: monthlyRent,
+    arrears_amount: arrears,
+    hazards,
+    open_habitability_corroborated: hazards.length > 0,
+    filing_record_id: filing.filing_record_id,
+    tenant_description: filing.tenant_description,
+    reporting_quarter: filing.reporting_quarter,
+    nonpayment_filings_count: Number(filing.nonpayment_filings_count || 0),
+    holdover_or_no_fault_filings_count: Number(
+      filing.holdover_or_no_fault_filings_count || 0
+    ),
+    default_judgments_count: Number(filing.default_judgments_count || 0),
+  };
 }
 
 export function buildDemoHazards(caseState: CaseState): FindHazardsResult {

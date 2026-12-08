@@ -47,7 +47,8 @@ TABLE_DEFINITIONS: Dict[str, Dict[str, Any]] = {
             "filing_record_id", "census_tract_geoid", "state_code", "metro_area",
             "county_name", "reporting_quarter", "nonpayment_filings_count",
             "holdover_or_no_fault_filings_count", "default_judgments_count",
-            "median_claimed_arrears_usd", "data_provenance", "tenant_description"
+            "median_claimed_arrears_usd", "data_provenance", "tenant_description",
+            "hearing_date"
         ],
     },
     "municipal_311_housing_complaints": {

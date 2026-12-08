@@ -6,6 +6,24 @@ export type ThemeTemplateId =
 
 export type ConnectionMode = "adk-web" | "ag-ui" | "demo";
 
+export interface CourtEvictionFiling {
+  filing_record_id: string;
+  census_tract_geoid: string;
+  state_code: string;
+  metro_area: string;
+  county_name: string;
+  reporting_quarter: string;
+  nonpayment_filings_count: number;
+  holdover_or_no_fault_filings_count: number;
+  default_judgments_count: number;
+  median_claimed_arrears_usd: number;
+  data_provenance?: string;
+  tenant_description?: string;
+  hearing_date: string;
+  sample_block_address?: string | null;
+  open_311_count?: number;
+}
+
 export interface CaseState {
   tenant_alias: string;
   address: string;
@@ -19,6 +37,12 @@ export interface CaseState {
   arrears_amount: number;
   hazards: string[];
   open_habitability_corroborated: boolean;
+  filing_record_id?: string;
+  tenant_description?: string;
+  reporting_quarter?: string;
+  nonpayment_filings_count?: number;
+  holdover_or_no_fault_filings_count?: number;
+  default_judgments_count?: number;
 }
 
 export interface HazardRecord {
